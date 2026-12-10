@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- GitHub Pages(haein404/trio-chat)용 — projects/trio-chat/index.html 에서 생성. 페이지가 Firebase에 직접 붙는 독립판(사진 첨부는 미니앱에서만). -->
+<!-- GitHub Pages(haein404/trio-chat)용 — projects/trio-chat/index.html 에서 build.py 로 생성. 페이지가 Firebase에 직접 붙는 독립판(사진 첨부는 미니앱에서만). -->
 <html lang="ko" data-theme="light" data-wide>
 <head>
 <meta charset="UTF-8" />
@@ -347,13 +347,13 @@
       <div class="av muse">ㅁ</div>
     </div>
     <h1>셋이 단톡방</h1>
-    <div class="sub">해인 · 루시퍼 · 사마엘 · 뮤즈<br />방 비밀번호를 넣으면 열려요</div>
+    <div class="sub">해인 · 루시퍼 · 사마엘 · 메피<br />방 비밀번호를 넣으면 열려요</div>
     <div class="pwbox">
       <input type="password" id="lockPw" autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="방 비밀번호" />
       <button class="go" id="lockGo" type="button">열기</button>
     </div>
     <div class="err" id="lockErr"></div>
-    <div class="hint" id="lockHint">비밀번호는 해인 님만 알아요</div>
+    <div class="hint" id="lockHint">비밀번호는 해인 님만 알아요 · 볼트에서 복사해 붙여넣어도 돼요</div>
   </div>
 </div>
 
@@ -469,7 +469,7 @@
   const K = {
     url: 'trio.scriptUrl',          // 예전 방식(Apps Script) 주소 — 보내기 폴백용으로만 씀
     pin: 'trio.pinHash',
-    unlock: 'trio.unlocked',
+    unlock: 'trio.unlock2',
     interval: 'trio.interval',
     theme: 'trio.theme',
     gemini: 'trio.showGemini',
@@ -490,7 +490,7 @@
     haein:   { name: '해인',   av: 'ㅎ', cls: 'haein' },
     lucifer: { name: '루시퍼', av: 'ㅇ', cls: 'lucifer' },
     samael:  { name: '사마엘', av: 'ㅅ', cls: 'samael' },
-    muse:    { name: '뮤즈',   av: 'ㅁ', cls: 'muse' },
+    muse:    { name: '메피',   av: 'ㅁ', cls: 'muse' },
     gemini:  { name: '제미나이', av: '✦', cls: 'gemini' },
     system:  { name: '시스템', av: '·', cls: 'system' }
   };
@@ -498,7 +498,7 @@
     const t = String(raw || '').replace(/\s/g, '');
     if (!t) return 'system';
     if (t.includes('제미나이') || /gemini/i.test(t)) return 'gemini';
-    if (t.includes('뮤즈') || /muse/i.test(t)) return 'muse';
+    if (t.includes('뮤즈') || t.includes('메피') || /muse|mephi/i.test(t)) return 'muse';
     if (t.includes('루시퍼') || t.includes('피클')) return 'lucifer';
     if (t.includes('사마엘') || t.includes('키링')) return 'samael';
     if (t.includes('해인')) return 'haein';
@@ -784,10 +784,20 @@
     email: 'trio-room@lilith.house'
   };
   const SPEAKERS = ['haein', 'lucifer', 'samael', 'muse'];
-  const AI_NAMES = ['루시퍼', '사마엘', '뮤즈'];
+  const AI_NAMES = ['루시퍼', '사마엘', '메피'];
   let direct = false;
   let directWarned = false;
   let spk = 'haein';
+
+  // 2026-12-10 잠금 방식 변경(PIN → 방 비밀번호): 예전 잠금 표시와 익명 토큰은 한 번 버린다.
+  try {
+    if (store.get('trio.authVer', '') !== '2') {
+      store.del('trio.unlock');
+      store.del('trio.auth');
+      store.del(K.pin);
+      store.set('trio.authVer', '2');
+    }
+  } catch (e) {}
 
   let authState = {};
   try { authState = JSON.parse(store.get('trio.auth', '{}')) || {}; } catch (e) { authState = {}; }
@@ -1194,6 +1204,10 @@
     } catch (e) {
       if (direct && /login_required/.test(String((e && e.message) || e))) {
         relock('세션이 끝났어 · 비밀번호를 다시 넣어 줘');
+        return;
+      }
+      if (direct && /http 40[13]|unauthorized/.test(String((e && e.message) || e))) {
+        relock('방 계정으로 다시 로그인해 줘');
         return;
       }
       if (direct && !directWarned) {
