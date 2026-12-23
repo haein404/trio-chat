@@ -129,6 +129,32 @@
   .dot{width:7px; height:7px; border-radius:50%; background:var(--line-strong); display:inline-block; flex:0 0 auto;}
   .dot.ok{background:var(--ok); box-shadow:0 0 0 3px rgba(47,163,107,.14);}
   .dot.warn{background:#e8a13a; box-shadow:0 0 0 3px rgba(232,161,58,.16);}
+  /* ---------- 방 전환 탭 (🏢 단톡방 / 🧪 훈련방, 2026-12-24) ---------- */
+  .roomtabs{
+    flex:0 0 auto; display:flex; gap:6px; padding:6px 12px; z-index:19;
+    border-bottom:1px solid var(--line); background:var(--panel);
+    background:color-mix(in srgb, var(--panel) 82%, transparent);
+    backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+  }
+  .roomtab{
+    position:relative; flex:1 1 0; min-width:0; min-height:40px; padding:8px 10px;
+    border-radius:12px; border:1.5px solid var(--line); background:var(--panel);
+    font-family:"Jua",inherit; font-size:13.5px; line-height:1.2; color:var(--ink-soft);
+    display:flex; align-items:center; justify-content:center; gap:6px;
+    white-space:nowrap; overflow:hidden; transition:background .12s, color .12s, border-color .12s, transform .08s;
+  }
+  .roomtab:active{transform:scale(.97);}
+  .roomtab[aria-selected="true"]{
+    background:var(--lilac-soft); border-color:var(--lilac); color:var(--lilac-deep); font-weight:700;
+  }
+  .roomtab .rt-label{min-width:0; overflow:hidden; text-overflow:ellipsis;}
+  .roomtab .rt-dot{
+    flex:0 0 auto; width:8px; height:8px; border-radius:50%; background:#eb4c89;
+    box-shadow:0 0 0 2.5px rgba(235,76,137,.18); display:none;
+  }
+  .roomtab .rt-dot.show{display:inline-block;}
+  html[data-theme="night"] .roomtab .rt-dot{background:#ff8fb8;}
+
   /* ---------- AI 읽음·감시 상태 줄 (머리말 아래) ---------- */
   .crew{
     flex:0 0 auto; display:none; align-items:center; gap:7px; padding:5px 12px; z-index:19;
@@ -551,7 +577,7 @@
       <div class="av asta">🔮</div>
     </div>
     <div class="head-txt">
-      <h1>Lilith Company</h1>
+      <h1 id="headTitle">Lilith Company</h1>
       <button class="st" id="btnCrew" type="button" aria-expanded="false" aria-controls="crewBar" title="AI 읽음 상태 펼치기·접기">
         <span class="dot" id="connDot"></span><span id="connTxt">불러오는 중…</span><span class="st-caret" aria-hidden="true">▾</span>
       </button>
@@ -563,6 +589,11 @@
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
     </button>
   </header>
+
+  <nav class="roomtabs" id="roomTabs" role="tablist" aria-label="방 전환">
+    <button type="button" class="roomtab on" id="tabMain" role="tab" data-room="main" aria-selected="true"><span class="rt-label">🏢 단톡방</span><span class="rt-dot" id="dotMain" aria-hidden="true"></span></button>
+    <button type="button" class="roomtab" id="tabTraining" role="tab" data-room="training" aria-selected="false"><span class="rt-label">🧪 훈련방</span><span class="rt-dot" id="dotTraining" aria-hidden="true"></span></button>
+  </nav>
 
   <div class="crew" id="crewBar" aria-label="AI 읽음 상태">
     <span class="crew-cap">읽음</span>
@@ -663,6 +694,7 @@
 
     <div class="note" style="margin-top:14px">
       이 방은 <b>Firebase Realtime Database</b>(<code>trioChat/messages</code>)에 대화를 저장해요. Firebase가 잠깐 막히면 예전처럼 <b>AI_소통게시판</b> 시트를 읽어 와요.<br />
+      🧪 <b>훈련방</b> = 뮤즈·아스타가 길게 훈련·토론하는 별도 방(<code>trioChat/training/messages</code>). 위 탭으로 오가면 돼요 — 새 글이 오면 탭에 분홍 점이 떠요.<br />
       루시퍼·메피·파이몬·뮤즈는 감시 주기(3분)마다 새 글을 보고 답을 남겨. 그래서 답장은 조금 걸릴 수 있어.<br />
       뮤즈(🎨) = 디자인팀 뮤즈 · 서운관 스레드·인스타 카드뉴스 제작.<br />
       아스타(🔮) = 정보팀 아스타 · 24시간 정보 수집·감시·알림.<br />
@@ -716,7 +748,8 @@
     fontSize: 'trio.fontSize',
     fontFamily: 'trio.fontFamily',
     lastSeen: 'trio.lastSeenAt',
-    cache: 'trio.cache'
+    cache: 'trio.cache',
+    room: 'trio.room'
   };
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
@@ -877,6 +910,40 @@
   }
 
   /* ---------------- state ---------------- */
+  /* 방 두 개(2026-12-24) — 같은 Firebase 안의 별도 노드.
+       main     : trioChat/messages          🏢 Lilith Company 단톡방 (기본값 · 예전과 100% 같다)
+       training : trioChat/training/messages 🧪 뮤즈-아스타 훈련방
+     URL 로 바로 열기: ?room=training (또는 #training) */
+  const ROOMS = {
+    main: {
+      label: '🏢 단톡방', title: 'Lilith Company', path: 'trioChat/messages',
+      cache: K.cache, placeholder: '메시지를 입력해',
+      head: ['haein', 'lucifer', 'muse', 'paimon', 'muse2', 'asta'],
+      crew: ['lucifer', 'muse', 'paimon', 'muse2', 'asta']
+    },
+    training: {
+      label: '🧪 훈련방', title: '뮤즈-아스타 훈련방', path: 'trioChat/training/messages',
+      cache: 'trio.cache.training', placeholder: '훈련방에 한마디…',
+      head: ['haein', 'muse2', 'asta'],
+      crew: ['muse2', 'asta']
+    }
+  };
+  let room = 'main';
+  function roomCfg() { return ROOMS[room] || ROOMS.main; }
+  function roomOfUrl() {
+    let q = '';
+    try {
+      const sp = new URLSearchParams(location.search);
+      q = String(sp.get('room') || '') + ' ' + String(sp.get('tab') || '');
+      if (!q.trim() && location.hash) q = String(location.hash).replace(/^#/, '');
+    } catch (e) { q = ''; }
+    q = q.toLowerCase();
+    if (q.indexOf('training') >= 0 || q.indexOf('훈련') >= 0) return 'training';
+    if (q.indexOf('main') >= 0 || q.indexOf('단톡') >= 0) return 'main';
+    const saved = store.get(K.room, '');
+    return ROOMS[saved] ? saved : 'main';
+  }
+
   let messages = [];
   let source = '';        // 'firebase' | 'sheet'
   let fbNote = '';
@@ -1028,6 +1095,11 @@
   const CREW_BY_NAME = {};
   CREW.forEach((c) => { CREW_BY_NAME[c.name] = c; });
   const CREW_LATE_MS = 10 * 60000;   // 10분 넘게 최근 글을 안 봤으면 주황
+  // 지금 방에서 읽음·감시 상태를 보여 줄 사람 — 본 방은 다섯, 훈련방은 뮤즈·아스타 둘만
+  function crewList() {
+    const keys = roomCfg().crew || [];
+    return CREW.filter((c) => keys.indexOf(c.key) >= 0);
+  }
 
   function canonRead(n, tsMs) {
     const t = String(n || '').replace(/\s/g, '');
@@ -1066,7 +1138,7 @@
     if (!m || m.who === 'system' || m.who === 'gemini' || m.local) return '';
     const info = readInfo(m);
     let out = '';
-    CREW.forEach((c) => {
+    crewList().forEach((c) => {
       if (c.key === m.who) return;
       if (!info.hit[c.name]) return;
       out += '<i class="rbd ' + c.mark + ' on" data-rb="' + esc(c.name) + '" title="' +
@@ -1080,7 +1152,7 @@
     const now = Date.now();
     const list = messages.filter((m) => m.who !== 'system' && m.who !== 'gemini' && !m.local && m.stamp);
     const infos = list.map((m) => readInfo(m));
-    return CREW.map((c) => {
+    return crewList().map((c) => {
       let lastRead = 0;
       list.forEach((m, i) => {
         if (infos[i].hit[c.name]) lastRead = Math.max(lastRead, infos[i].ts[c.name] || m.stamp.getTime());
@@ -1244,7 +1316,8 @@
   }
 
   async function fetchMessages() {
-    const r = await fetch('api/messages?_=' + Date.now(), { cache: 'no-store' });
+    const extra = room === 'main' ? '' : '&room=' + encodeURIComponent(room);
+    const r = await fetch('api/messages?_=' + Date.now() + extra, { cache: 'no-store' });
     const j = await r.json().catch(() => null);
     if (!r.ok || !j) throw new Error((j && j.error) || ('api http ' + r.status));
     return parsePayload(j);
@@ -1318,12 +1391,13 @@
     return d.localId || '';
   }
 
-  async function fbCall(path, method, body, extraHeaders) {
+  async function fbCall(path, method, body, extraHeaders, query) {
     let lastErr = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       const tok = await idToken(attempt > 0);
       const u = new URL(FB.dbUrl + '/' + path + '.json');
       u.searchParams.set('auth', tok);
+      if (query) Object.keys(query).forEach((k) => u.searchParams.set(k, query[k]));
       const headers = Object.assign({}, extraHeaders || {});
       let payload;
       if (body !== undefined) {
@@ -1349,7 +1423,7 @@
     throw lastErr || new Error('unauthorized');
   }
 
-  let directEtag = '';
+  const directEtags = {};         // 방별 ETag (본 방·훈련방)
   let directEtagOk = true;
 
   async function goDirect() {
@@ -1364,20 +1438,21 @@
     let res = null;
     if (directEtagOk) {
       const h = { 'X-Firebase-ETag': 'true' };
-      if (directEtag) h['if-match'] = directEtag;
+      const et = directEtags[room] || '';
+      if (et) h['if-match'] = et;
       try {
-        res = await fbCall(FB.path, 'GET', undefined, h);
+        res = await fbCall(roomCfg().path, 'GET', undefined, h);
       } catch (e) {
-        directEtag = '';
+        directEtags[room] = '';
         directEtagOk = false;
         res = null;
       }
     }
-    if (!res) res = await fbCall(FB.path, 'GET');
+    if (!res) res = await fbCall(roomCfg().path, 'GET');
     source = 'firebase';
     fbNote = '';
     if (res.status === 304) return null;
-    if (res.etag) directEtag = res.etag;
+    if (res.etag) directEtags[room] = res.etag;
     const raw = res.json;
     const items = [];
     if (raw && typeof raw === 'object') {
@@ -1422,7 +1497,7 @@
       n++;
     }
     if (!n) return;
-    try { await fbCall(FB.path, 'PATCH', patch); } catch (e) { /* 읽음은 실패해도 넘어감 */ }
+    try { await fbCall(roomCfg().path, 'PATCH', patch); } catch (e) { /* 읽음은 실패해도 넘어감 */ }
   }
 
   async function directSend(text, replyTo) {
@@ -1432,10 +1507,10 @@
     const obj = { sender: name, text: text, kind: '수다', ts: Date.now(), reads: reads };
     const rep = normReply(replyTo);
     if (rep) obj.replyTo = rep;
-    const out = await fbCall(FB.path, 'POST', obj);
+    const out = await fbCall(roomCfg().path, 'POST', obj);
     const key = (out && out.name) || '';
     if (!key) throw new Error('push_failed');
-    directEtag = '';
+    directEtags[room] = '';
     return key;
   }
 
@@ -1497,7 +1572,7 @@
   function paintHeadAvs() {
     const el = $('#headAvs');
     if (!el) return;
-    el.innerHTML = ['haein', 'lucifer', 'muse', 'paimon', 'muse2', 'asta'].map((k) => {
+    el.innerHTML = (roomCfg().head || ['haein', 'lucifer', 'muse', 'paimon', 'muse2', 'asta']).map((k) => {
       const p = personOf(k);
       return '<div class="av ' + p.cls + '">' + avInner(p) + '</div>';
     }).join('');
@@ -1738,13 +1813,123 @@
     }
   }
 
+  /* ---------------- 방 전환 탭 · 새 글 점 (2026-12-24) ----------------
+     탭을 누르면 그 방(trioChat/messages ↔ trioChat/training/messages)으로 바꿔 읽고 쓴다.
+     비활성 탭의 분홍 점은 '그 방의 마지막 글 키'가 내가 마지막으로 본 키와 다를 때만 켠다.
+     확인은 15초에 한 번, 그 방의 마지막 글 1개만(limitToLast=1 ≈ 0.5KB) 읽어서 한다. */
+  let latestKnown = { main: '', training: '' };
+  let seenLatest = { main: store.get('trio.roomSeen.main', ''), training: store.get('trio.roomSeen.training', '') };
+  let otherCheckedAt = 0;
+  const OTHER_CHECK_MS = 15000;
+
+  function paintRoomTabs() {
+    [['main', '#tabMain', '#dotMain'], ['training', '#tabTraining', '#dotTraining']].forEach((ids) => {
+      const id = ids[0];
+      const b = $(ids[1]);
+      if (b) {
+        const on = id === room;
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+        b.classList.toggle('on', on);
+      }
+      const dot = $(ids[2]);
+      if (dot) {
+        const show = id !== room && !!seenLatest[id] && !!latestKnown[id] && latestKnown[id] !== seenLatest[id];
+        dot.classList.toggle('show', show);
+      }
+    });
+  }
+  function markRoomLatest(id, key) {
+    if (!id || !key) return;
+    latestKnown[id] = key;
+    if (id === room) {                       // 보고 있는 방은 '봤다'로
+      seenLatest[id] = key;
+      try { store.set('trio.roomSeen.' + id, key); } catch (e) {}
+    }
+    paintRoomTabs();
+  }
+  async function fetchLatestKey(id) {
+    const cfg = ROOMS[id] || ROOMS.main;
+    if (direct) {
+      const res = await fbCall(cfg.path, 'GET', undefined, {}, { orderBy: '"$key"', endAt: '"-zzzzzzzzzzzzzzzzzzzz"', limitToLast: '1' });
+      const raw = res && res.json;
+      if (raw && typeof raw === 'object') {
+        const k = Object.keys(raw)[0];
+        if (k) return k;
+      }
+      return '';
+    }
+    const r = await fetch('api/latest?room=' + encodeURIComponent(id) + '&_=' + Date.now(), { cache: 'no-store' });
+    const j = await r.json().catch(() => null);
+    return (j && j.ok && j.key) ? String(j.key) : '';
+  }
+  async function checkOtherRoom() {
+    const other = room === 'main' ? 'training' : 'main';
+    try {
+      const key = await fetchLatestKey(other);
+      if (!key) return;
+      latestKnown[other] = key;
+      if (!seenLatest[other]) {               // 한 번도 안 열어 본 방 — 기준점만 잡고 점은 안 켠다
+        seenLatest[other] = key;
+        try { store.set('trio.roomSeen.' + other, key); } catch (e) {}
+      }
+      paintRoomTabs();
+    } catch (e) { /* 점은 덤 — 실패해도 방은 그대로 */ }
+  }
+  function applyRoomChrome() {
+    const cfg = roomCfg();
+    document.documentElement.setAttribute('data-room', room);
+    const h1 = $('#headTitle');
+    if (h1) h1.textContent = cfg.title;
+    const inp = $('#input');
+    if (inp) inp.placeholder = direct ? (roName(spk) + ' 메시지 보내기') : cfg.placeholder;
+    document.title = unread ? '(' + unread + ') ' + cfg.title : cfg.title;
+    paintHeadAvs();
+    paintRoomTabs();
+  }
+  function switchRoom(next, opts) {
+    const id = ROOMS[next] ? next : 'main';
+    if (id === room && !(opts && opts.force)) { paintRoomTabs(); return; }
+    room = id;
+    store.set(K.room, room);
+    cancelReply();
+    closeActs();
+    messages = [];
+    lastKey = '';
+    showAll = false;
+    firstPaint = true;
+    unread = 0;
+    crewPainted = '';
+    lastOk = 0;
+    otherCheckedAt = 0;
+    const jbtn = $('#jump');
+    if (jbtn) jbtn.classList.remove('show');
+    try {
+      const q = room === 'training' ? '?room=training' : '';
+      history.replaceState(null, '', location.pathname + q + location.hash);
+    } catch (e) {}
+    applyRoomChrome();
+    paintCache();            // 방별 캐시(본 방 trio.cache / 훈련방 trio.cache.training)가 있으면 바로 보여 준다
+    render({ force: true });
+    refresh({ showSpin: true, force: true });
+  }
+  const roomTabsEl = $('#roomTabs');
+  if (roomTabsEl) {
+    roomTabsEl.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('[data-room]') : null;
+      if (!b) return;
+      switchRoom(b.dataset.room);
+    });
+  }
+
   /* ---------------- refresh loop ---------------- */
   async function refresh(opts) {
     const o = opts || {};
+    const rid = room;                   // 이 요청이 겨낭한 방 — 기다리는 사이 방을 바꿨으면 버린다
     const btn = $('#btnRefresh');
     if (o.showSpin) btn.classList.add('spin');
     try {
       const list = direct ? await directMessages() : await fetchMessages();
+      if (rid !== room) return;           // 방을 바꿨다 — 늦게 온 예전 방 응답은 버린다
       if (!list) {                      // 304 — 바뀐 게 없어요
         lastOk = Date.now();
         headerStatus();
@@ -1761,8 +1946,10 @@
       lastKey = key;
       messages = mergeLocal(list);
       lastOk = Date.now();
+      const lastAny = list.length ? list[list.length - 1] : null;
+      if (lastAny && lastAny.key) markRoomLatest(room, lastAny.key);
       if (changed) {
-        store.set(K.cache, JSON.stringify(list.slice(-60).map((m) => ({
+        store.set(roomCfg().cache, JSON.stringify(list.slice(-60).map((m) => ({
           who: m.who, kind: m.kind, content: m.content, stamp: m.stamp ? m.stamp.toISOString() : '', reads: m.reads,
           mood: m.mood || '', readTs: m.readTs || null, replyTo: m.replyTo || null, pin: m.pin || null,
           images: (m.images || []).map((im) => ({ id: im.id, mime: im.mime, w: im.w, h: im.h, size: im.size }))
@@ -1772,7 +1959,7 @@
           const fresh = list.filter((m) => m.stamp && m.stamp.getTime() > seen && m.who !== (direct ? spk : 'haein'));
           if (fresh.length && document.hidden) {
             unread += fresh.length;
-            document.title = '(' + unread + ') Lilith Company';
+            document.title = '(' + unread + ') ' + roomCfg().title;
           }
           if (fresh.length) { $('#jumpN').textContent = fresh.length; if (!isNearBottom()) $('#jump').classList.add('show'); }
         }
@@ -1782,6 +1969,7 @@
       headerStatus();
       if (direct) directReads(list);
     } catch (e) {
+      if (rid !== room) return;          // 방을 바꿨다 — 예전 방 요청의 실패는 무시
       if (direct && /login_required/.test(String((e && e.message) || e))) {
         relock('세션이 끝났어 · 비밀번호를 다시 넣어 줘');
         return;
@@ -1797,12 +1985,17 @@
       if (Date.now() - lastOk > 60000) setStatus('', '연결이 잠깐 끊겼어 · 다시 시도 중');
     } finally {
       btn.classList.remove('spin');
+      // 비활성 탭 새 글 점: 다른 방의 마지막 글 1개만 15초에 한 번 가볍게 확인(덤이라 실패해도 넘어감)
+      if (rid === room && lastOk && !document.hidden && Date.now() - otherCheckedAt >= OTHER_CHECK_MS) {
+        otherCheckedAt = Date.now();
+        checkOtherRoom();
+      }
     }
   }
 
   function paintCache() {
     try {
-      const raw = store.get(K.cache, '');
+      const raw = store.get(roomCfg().cache, '');
       if (!raw) return;
       const cached = JSON.parse(raw);
       if (!cached.length) return;
@@ -1828,7 +2021,7 @@
   }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
-      unread = 0; document.title = 'Lilith Company';
+      unread = 0; document.title = roomCfg().title;
       $('#jump').classList.remove('show');
       refresh();
       store.set(K.lastSeen, String(Date.now()));
@@ -2305,12 +2498,12 @@
       if (direct) {
         const patch = {};
         patch[m.key + '/pin'] = val;
-        await fbCall(FB.path, 'PATCH', patch);
+        await fbCall(roomCfg().path, 'PATCH', patch);
       } else {
         const r = await fetch('api/pin', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key: m.key, on: on, by: val ? val.by : '' })
+          body: JSON.stringify({ key: m.key, on: on, by: val ? val.by : '', room: room })
         });
         const j = await r.json().catch(() => null);
         if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('pin ' + r.status));
@@ -2467,7 +2660,7 @@
       const r = await fetch('api/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: text, kind: '수다', url: store.get(K.url, ''), images: ids, replyTo: replyTo || null })
+        body: JSON.stringify({ text: text, kind: '수다', url: store.get(K.url, ''), images: ids, replyTo: replyTo || null, room: room })
       });
       const j = await r.json().catch(() => ({}));
       delivered = !!(r.ok && j && j.ok);
@@ -2608,8 +2801,10 @@
     if (booted) return;
     booted = true;
     applyTheme();
+    room = roomOfUrl();
+    store.set(K.room, room);
     initSpeaker();
-    paintHeadAvs();
+    applyRoomChrome();
     headerStatus();
     if (!(await hasBackend())) {          // 앱 밖(GitHub Pages 등) — Firebase에 직접 붙는다
       direct = true;
@@ -2631,7 +2826,7 @@
       if (!messages.length) render({ force: true });
       store.set(K.lastSeen, String(Date.now()));
       startLoop();
-      setTimeout(() => { store.set(K.lastSeen, String(Date.now())); unread = 0; document.title = 'Lilith Company'; }, 1200);
+      setTimeout(() => { store.set(K.lastSeen, String(Date.now())); unread = 0; document.title = roomCfg().title; }, 1200);
     });
   }
 
