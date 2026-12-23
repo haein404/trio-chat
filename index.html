@@ -295,7 +295,13 @@
   .rowm.s-haein .stack{align-items:flex-end;}
   .rowm.s-haein .bubble{background:#fef9e7; color:#1f2329; border-color:#efe2b6;}
   html[data-theme="night"] .rowm.s-haein .bubble{background:#342e1e; color:#f6eccd; border-color:#4b422b;}
-  .bubble a{color:inherit; text-decoration:underline; text-underline-offset:2px; opacity:.92;}
+  .bubble a, .pinitem .bd a, .sysrow a{
+    color:#0b63c5; text-decoration:underline; text-underline-offset:2px;
+    word-break:break-all; overflow-wrap:anywhere; font-weight:500;
+  }
+  html[data-theme="night"] .bubble a,
+  html[data-theme="night"] .pinitem .bd a,
+  html[data-theme="night"] .sysrow a{color:#8cc8ff;}
   .bubble strong{font-weight:700;}
   .bubble .sep{display:block; height:7px;}
   /* 긴 글은 6줄까지만 보이고 더보기/접기 (인용·복사는 전체 글 기준) */
@@ -788,9 +794,39 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+  /* 링크 꼬리에 붙은 문장부호·닫는 괄호·이스케이프된 따옴표를 떼어 낸다.
+     괄호는 짝이 맞을 때만 남긴다 — .../Foo_(bar) 는 그대로, (https://a.com/x) 의 ')' 는 뗌. */
+  function trimUrlTail(u) {
+    for (;;) {
+      const before = u;
+      if (/&(?:quot|#39|lt|gt);$/.test(u)) { u = u.replace(/&(?:quot|#39|lt|gt);$/, ''); continue; }
+      const last = u.slice(-1);
+      if (!last) break;
+      if ('.,;:!?』」》〉”’'.indexOf(last) >= 0) { u = u.slice(0, -1); continue; }
+      if (last === ')' || last === ']' || last === '}') {
+        const open = last === ')' ? '(' : last === ']' ? '[' : '{';
+        const o = u.split(open).length - 1, c = u.split(last).length - 1;
+        if (c > o) { u = u.slice(0, -1); continue; }
+      }
+      break;
+    }
+    return u;
+  }
+  /* 이미 esc 된 본문에서 http(s) 링크만 <a>로 바꾼다.
+     - [보이는 글](https://...) 마크다운 링크 (아스타 정보 글 등)
+     - 맨 URL https://... / http://...
+     http/https 밖의 주소(javascript: 등)는 링크로 만들지 않는다.
+     한 번에 훑으므로 이미 만든 <a> 안을 다시 링크로 감싸지 않는다. */
   function linkify(html) {
-    return html.replace(/(https?:\/\/[^\s<]+[^\s<.,)』」"'])/g, (u) =>
-      '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>');
+    const re = /\[([^\]\n]{1,200})\]\((https?:\/\/(?:(?!&(?:quot|#39|lt|gt);)[^\s)])+)\)|(https?:\/\/(?:(?!&(?:quot|#39|lt|gt);)[^\s])+)/gi;
+    return html.replace(re, (m, label, mdUrl, bare) => {
+      const srcUrl = mdUrl || bare;
+      const url = trimUrlTail(srcUrl);
+      if (!/^https?:\/\/[^\s]+$/i.test(url)) return m;
+      const inner = mdUrl ? label : url;
+      const tail = srcUrl.slice(url.length);   // 뗀 문장부호·괄호는 링크 밖에 그대로 남긴다
+      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>' + tail;
+    });
   }
   function richText(raw) {
     let s = esc(raw);
