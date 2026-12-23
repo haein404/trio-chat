@@ -2810,7 +2810,8 @@
       direct = true;
       paintDirectUI();
     }
-    if (window.initialData) {
+    // 앱이 열 때 주는 초기 데이터(api/load)는 본 방 것이다 — 훈련방을 보고 있으면 방별 캐시부터 보여 줘야 섞이지 않는다
+    if (window.initialData && room === 'main') {
       try {
         const list = parsePayload(window.initialData);
         messages = list;
