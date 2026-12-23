@@ -667,8 +667,8 @@
     <div class="field">
       <label>자동 새로고침</label>
       <div class="seg" id="segInterval">
-        <button data-v="3">3초</button><button data-v="5">5초</button>
-        <button data-v="10">10초</button><button data-v="30">30초</button><button data-v="0">끔</button>
+        <button data-v="10">10초</button><button data-v="15">15초</button>
+        <button data-v="30">30초</button><button data-v="60">60초</button><button data-v="0">끔</button>
       </div>
     </div>
 
@@ -955,6 +955,20 @@
   let lastOk = 0;
   let openActsKey = '';    // 지금 액션 바(답장·복사·핀)가 펼쳐진 말풍선
   const VISIBLE = 30;
+  /* 2026-12-24 폴링 다이어트 — 5초마다 전체(≈2MB)를 다시 받지 않는다.
+     - 자동 새로고침 최소 POLL_MIN_SEC 초 · 기본 POLL_DEFAULT_SEC 초(옛 3·5초 설정은 15초로 올림)
+     - 서버에 창 지문(sig)을 보내 그대로면 `unchanged` 만 돌려 받는다(≈100B)
+     - 숨김(document.hidden) 탭에서는 안 돌고, 돌아오면 visibilitychange 가 바로 1회 확인
+     - 이전 글은 `이전 글 더 보기`(api/older · 직접 모드 limitToLast)로 한 페이지씩 */
+  const POLL_MIN_SEC = 10;
+  const POLL_DEFAULT_SEC = 15;
+  const DIRECT_REFRESH_MS = 60000;   // 직접 모드: 새 글이 없어도 최근 창을 다시 받는 간격
+  const DIRECT_WINDOW = 80;
+  let lastSig = '';                  // 서버가 준 창 지문(sig)
+  let windowHasMore = false;         // 지금 창 앞에 서버에 더 있는 이전 글이 있나
+  let olderMsgs = [];                // '이전 글 더 보기'로 앞에 붙인 글
+  let olderHasMore = false;
+  let olderBusy = false;
 
   /* ---------------- theme ---------------- */
   function applyFontSize() {
@@ -1310,17 +1324,34 @@
     if (!j || !j.ok) throw new Error('api error');
     source = j.source || 'firebase';
     fbNote = j.fb || '';
+    if (j.sig) lastSig = String(j.sig);
+    windowHasMore = !!j.has_more;
     const list = j.messages ? fromFirebase(j.messages) : rowsToMessages(j.rows);
     list.sort((a, b) => ((a.stamp ? a.stamp.getTime() : 0) - (b.stamp ? b.stamp.getTime() : 0)));
     return list;
   }
 
+  // 폴링: 창 지문(sig)을 같이 보내고, 그대로면(null) 서버는 아주 작은 unchanged 만 돌려준다.
   async function fetchMessages() {
     const extra = room === 'main' ? '' : '&room=' + encodeURIComponent(room);
-    const r = await fetch('api/messages?_=' + Date.now() + extra, { cache: 'no-store' });
+    const sigQ = lastSig ? '&sig=' + encodeURIComponent(lastSig) : '';
+    const r = await fetch('api/messages?_=' + Date.now() + extra + sigQ, { cache: 'no-store' });
     const j = await r.json().catch(() => null);
     if (!r.ok || !j) throw new Error((j && j.error) || ('api http ' + r.status));
+    if (j.unchanged) {
+      if (j.sig) lastSig = String(j.sig);
+      return null;
+    }
     return parsePayload(j);
+  }
+
+  // '이전 글 더 보기' — before 키 이하로 한 페이지(기본 40개 ≈ 32KB)
+  async function fetchOlder(before, limit) {
+    const r = await fetch('api/older?_=' + Date.now() + '&before=' + encodeURIComponent(before) +
+      '&limit=' + (limit || 40) + (room === 'main' ? '' : '&room=' + encodeURIComponent(room)), { cache: 'no-store' });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('older http ' + r.status));
+    return { messages: fromFirebase(j.messages || []), has_more: !!j.has_more };
   }
 
   /* ---------------- 공유 링크(앱 밖) 직결 모드 ----------------
@@ -1423,8 +1454,70 @@
     throw lastErr || new Error('unauthorized');
   }
 
-  const directEtags = {};         // 방별 ETag (본 방·훈련방)
-  let directEtagOk = true;
+  /* 2026-12-24 폴링 다이어트(직접 모드) — 예전에는 바뀔 때마다 방 전체(≈2MB)를 받았다.
+     이제 방마다 최근 창(DIRECT_WINDOW=80)을 메모리에 두고:
+       ① 마지막 글 1개(limitToLast=1 ≈0.7KB)만 확인
+       ② 새 글이 있으면 최근 30개(≈23KB)만 받아 병합
+       ③ 새 글이 없어도 DIRECT_REFRESH_MS(60초)마다 최근 40개(≈32KB)를 받아
+          읽음 도장·핀 같은 기존 글의 변화를 반영
+       ④ 첫 로드는 최근 80개(≈63KB)만, 이전 글은 '이전 글 더 보기'로 limitToLast */
+  const DIRECT_PUSH_END = '"-zzzzzzzzzzzzzzzzzzzz"';
+  const directWin = {};   // room -> {msgs:{key:item}, head:'', recentAt:0, hasMore:bool}
+
+  function directWinOf() {
+    if (!directWin[room]) directWin[room] = { msgs: {}, head: '', recentAt: 0, hasMore: false };
+    return directWin[room];
+  }
+  function directInvalidate() {
+    const st = directWin[room];
+    if (st) { st.recentAt = 0; st.head = ''; }
+  }
+
+  function directNorm(k, m) {
+    if (!m || typeof m !== 'object') return null;
+    const readsRaw = (m.reads && typeof m.reads === 'object') ? m.reads : {};
+    return {
+      key: k,
+      sender: String(m.sender || ''),
+      who: senderKey(m.sender, m.ts),
+      kind: String(m.kind || '수다'),
+      text: String(m.text || ''),
+      ts: Number(m.ts || 0),
+      mood: normMood(m.mood),
+      reads: Object.keys(readsRaw).filter((n) => readsRaw[n] === true),
+      read_ts: normReadTs(m.reads_ts),
+      images: normImages(m.images),
+      replyTo: normReply(m.replyTo),
+      pin: normPin(m.pin)
+    };
+  }
+
+  async function directRecent(limit, endKey) {
+    const q = { orderBy: '"$key"', endAt: endKey ? ('"' + endKey + '"') : DIRECT_PUSH_END, limitToLast: String(limit) };
+    const res = await fbCall(roomCfg().path, 'GET', undefined, {}, q);
+    const raw = (res && res.json) || {};
+    const out = [];
+    if (raw && typeof raw === 'object') {
+      Object.keys(raw).forEach((k) => { const it = directNorm(k, raw[k]); if (it) out.push(it); });
+    }
+    return out;
+  }
+
+  function directMerge(st, items) {
+    items.forEach((it) => { st.msgs[it.key] = it; });
+    const keys = Object.keys(st.msgs);
+    if (keys.length > DIRECT_WINDOW) {
+      keys.sort((a, b) => (st.msgs[a].ts - st.msgs[b].ts) || (a < b ? -1 : a > b ? 1 : 0));
+      keys.slice(0, keys.length - DIRECT_WINDOW).forEach((k) => { delete st.msgs[k]; });
+    }
+  }
+
+  function directSig(st) {
+    return Object.keys(st.msgs).sort().map((k) => {
+      const m = st.msgs[k];
+      return k + ':' + (m.reads || []).join('.') + '~' + JSON.stringify(m.read_ts || null) + (m.pin ? '*pin' : '') + (m.mood || '');
+    }).join('#');
+  }
 
   async function goDirect() {
     if (!direct) {
@@ -1435,49 +1528,49 @@
   }
 
   async function directMessages() {
-    let res = null;
-    if (directEtagOk) {
-      const h = { 'X-Firebase-ETag': 'true' };
-      const et = directEtags[room] || '';
-      if (et) h['if-match'] = et;
+    const st = directWinOf();
+    const now = Date.now();
+    let changed = false;
+    if (!Object.keys(st.msgs).length) {
+      const items = await directRecent(DIRECT_WINDOW);
+      directMerge(st, items);
+      st.hasMore = items.length >= DIRECT_WINDOW;
+      st.recentAt = now;
+      st.head = items.length ? items.map((x) => x.key).sort().slice(-1)[0] : '';
+      changed = true;
+    } else {
+      let latestKey = '';
       try {
-        res = await fbCall(roomCfg().path, 'GET', undefined, h);
-      } catch (e) {
-        directEtags[room] = '';
-        directEtagOk = false;
-        res = null;
+        const res = await fbCall(roomCfg().path, 'GET', undefined, {}, { orderBy: '"$key"', endAt: DIRECT_PUSH_END, limitToLast: '1' });
+        const raw = (res && res.json) || {};
+        latestKey = Object.keys(raw)[0] || '';
+      } catch (e) { latestKey = ''; }
+      if (latestKey && latestKey !== st.head) {
+        const items = await directRecent(30);
+        directMerge(st, items);
+        st.head = latestKey;
+        st.recentAt = now;
+        changed = true;
+      } else if (now - st.recentAt >= DIRECT_REFRESH_MS) {
+        const before = directSig(st);
+        const items = await directRecent(40);
+        directMerge(st, items);
+        st.recentAt = now;
+        changed = directSig(st) !== before;
       }
     }
-    if (!res) res = await fbCall(roomCfg().path, 'GET');
     source = 'firebase';
     fbNote = '';
-    if (res.status === 304) return null;
-    if (res.etag) directEtags[room] = res.etag;
-    const raw = res.json;
-    const items = [];
-    if (raw && typeof raw === 'object') {
-      Object.keys(raw).forEach((k) => {
-        const m = raw[k];
-        if (!m || typeof m !== 'object') return;
-        const readsRaw = (m.reads && typeof m.reads === 'object') ? m.reads : {};
-        items.push({
-          key: k,
-          sender: String(m.sender || ''),
-          who: senderKey(m.sender, m.ts),
-          kind: String(m.kind || '수다'),
-          text: String(m.text || ''),
-          ts: Number(m.ts || 0),
-          mood: normMood(m.mood),
-          reads: Object.keys(readsRaw).filter((n) => readsRaw[n] === true),
-          readTs: normReadTs(m.reads_ts),
-          images: normImages(m.images),
-          replyTo: normReply(m.replyTo),
-          pin: normPin(m.pin)
-        });
-      });
-    }
-    items.sort((a, b) => (a.ts - b.ts) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-    return fromFirebase(items);
+    if (!changed) return null;
+    const list = Object.keys(st.msgs).map((k) => st.msgs[k]);
+    list.sort((a, b) => (a.ts - b.ts) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    return fromFirebase(list);
+  }
+
+  async function directOlder(before, limit) {
+    const n = limit || 40;
+    const items = (await directRecent(n + 1, before)).filter((it) => it.key !== before);
+    return { messages: fromFirebase(items.slice(-n)), has_more: items.length >= n };
   }
 
   // 내가 보고 있는 글에 내 이름으로 읽음 도장
@@ -1510,7 +1603,7 @@
     const out = await fbCall(roomCfg().path, 'POST', obj);
     const key = (out && out.name) || '';
     if (!key) throw new Error('push_failed');
-    directEtags[room] = '';
+    directInvalidate();
     return key;
   }
 
@@ -1634,6 +1727,12 @@
       visible = list.slice(-VISIBLE);
       html += '<div class="loadmore"><button data-loadmore="1">이전 기록 ' + hidden + '개 더 보기</button></div>';
     }
+    // 2026-12-24: 지금 창보다 앞의 글을 서버에서 한 페이지씩 더(≈32KB) — 보여 주는 중일 때만
+    const canOlder = olderMsgs.length ? olderHasMore : windowHasMore;
+    if (canOlder && (showAll || list.length <= VISIBLE)) {
+      html += '<div class="loadmore"><button data-loadolder="1">' +
+        (olderBusy ? '이전 글 불러오는 중…' : '이전 글 더 보기') + '</button></div>';
+    }
 
     visible.forEach((m) => {
       const d = m.stamp;
@@ -1735,6 +1834,7 @@
       }
       return;
     }
+    if (e.target.closest('[data-loadolder]')) { loadOlder(); return; }
     if (e.target.closest('[data-loadmore]')) {
       showAll = true;
       render({ preserve: true });
@@ -1798,7 +1898,12 @@
     dot.className = 'dot' + (kind === 'ok' ? ' ok' : kind === 'warn' ? ' warn' : '');
     $('#connTxt').textContent = text;
   }
-  function refreshSec() { return parseInt(store.get(K.interval, '5'), 10); }
+  function refreshSec() {
+    let s = parseInt(store.get(K.interval, String(POLL_DEFAULT_SEC)), 10);
+    if (isNaN(s)) s = POLL_DEFAULT_SEC;
+    if (s > 0 && s < POLL_MIN_SEC) s = POLL_DEFAULT_SEC;   // 옛 3·5초 설정은 15초로 올린다
+    return s;
+  }
   function headerStatus() {
     paintCrew();
     const last = messages.filter((m) => m.who !== 'system').slice(-1)[0];
@@ -1895,6 +2000,11 @@
     closeActs();
     messages = [];
     lastKey = '';
+    lastSig = '';
+    windowHasMore = false;
+    olderMsgs = [];
+    olderHasMore = false;
+    olderBusy = false;
     showAll = false;
     firstPaint = true;
     unread = 0;
@@ -1944,7 +2054,7 @@
       const changed = key !== lastKey;
       const hadData = lastKey !== '';
       lastKey = key;
-      messages = mergeLocal(list);
+      messages = mergeOlder(list);
       lastOk = Date.now();
       const lastAny = list.length ? list[list.length - 1] : null;
       if (lastAny && lastAny.key) markRoomLatest(room, lastAny.key);
@@ -2014,9 +2124,56 @@
     const locals = messages.filter((m) => m.local && (m.pending || m.failed));
     return list.concat(locals);
   }
+  // 서버 창(list) + '이전 글 더 보기'로 앞에 붙인 olderMsgs(창보다 오래된 것만)
+  function mergeOlder(list) {
+    const out = mergeLocal(list);
+    if (!olderMsgs.length) return out;
+    const seen = {};
+    out.forEach((m) => { if (m.key) seen[m.key] = 1; });
+    const older = olderMsgs.filter((m) => !seen[m.key]);
+    return older.concat(out);
+  }
+  // 이전 글 더 보기 — 지금 불러 둔 것 중 가장 오래된(진짜 서버) 키보다 앞을 한 페이지(≈32KB)
+  async function loadOlder() {
+    if (olderBusy) return;
+    const base = olderMsgs.length ? olderMsgs[0] : messages.filter((m) => !m.local)[0];
+    const oldest = (base && base.key && String(base.key).indexOf('cache-') !== 0) ? String(base.key) : '';
+    if (!oldest) {
+      olderHasMore = false;
+      if (!olderMsgs.length) windowHasMore = false;
+      render({ preserve: true });
+      return;
+    }
+    olderBusy = true;
+    render({ preserve: true });
+    try {
+      const res = await (direct ? directOlder(oldest, 40) : fetchOlder(oldest, 40));
+      olderBusy = false;
+      const list = res.messages || [];
+      if (!list.length) {
+        olderHasMore = false;
+        if (!olderMsgs.length) windowHasMore = false;
+        toast('처음 글까지 다 봤어');
+        render({ preserve: true });
+        return;
+      }
+      const have = {};
+      messages.forEach((m) => { if (m.key) have[m.key] = 1; });
+      olderMsgs = list.filter((m) => !have[m.key]).concat(olderMsgs);
+      olderHasMore = !!res.has_more;
+      showAll = true;
+      messages = mergeOlder(messages);
+      render({ preserve: true });
+    } catch (e) {
+      olderBusy = false;
+      toast('이전 글을 불러오지 못했어');
+      render({ preserve: true });
+    }
+  }
   function startLoop() {
     clearInterval(timer);
     const s = refreshSec();
+    // 숨김 탭(document.hidden)에서는 안 돈다 — 돌아올 때 visibilitychange 가 바로 1회 확인
     if (s > 0) timer = setInterval(() => { if (!document.hidden) refresh(); }, s * 1000);
   }
   document.addEventListener('visibilitychange', () => {
@@ -2499,6 +2656,7 @@
         const patch = {};
         patch[m.key + '/pin'] = val;
         await fbCall(roomCfg().path, 'PATCH', patch);
+        directInvalidate();
       } else {
         const r = await fetch('api/pin', {
           method: 'POST',
@@ -2683,6 +2841,7 @@
       msg.uploadProgress = 0;
       render({ force: false });
       lastKey = messages.filter((m) => !m.local).map((m) => m.key + (m.pin ? '*' : '')).join('#');
+      lastSig = '';                      // 방금 보냈다 — 다음 확인은 전체 창을 받아 온다(서버도 창을 비운다)
       refresh();
       return;
     }
