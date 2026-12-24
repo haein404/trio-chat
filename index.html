@@ -1593,16 +1593,47 @@
     try { await fbCall(roomCfg().path, 'PATCH', patch); } catch (e) { /* 읽음은 실패해도 넘어감 */ }
   }
 
-  async function directSend(text, replyTo) {
+  /* 2026-12-24 중복 전송 방지 — Firebase push ID 와 같은 20자 키를 '미리' 만든다.
+     앞 8자 = epoch ms(64진), 뒤 12자 = 난수. 지금 세대(≈1.8e12ms < 64^7)에서는 첫 글자가
+     언제나 '-'라 `orderBy="$key"&endAt="-zzz…"` 범위 안에 들어가고, 같은 ms 에 또 만들면
+     난수 12자를 1 올려(자리올림) 겹치지 않게 한다. */
+  const PUSH_CHARS = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+  let lastPushTime = 0;
+  let lastPushRand = [];
+  function newClientKey(now = Date.now()) {
+    let t = Math.floor(Number(now));
+    if (!isFinite(t) || t < 0) t = Date.now();
+    const dup = (t === lastPushTime);
+    lastPushTime = t;
+    let n = t;
+    const timeChars = new Array(8);
+    for (let i = 7; i >= 0; i--) { timeChars[i] = PUSH_CHARS.charAt(n % 64); n = Math.floor(n / 64); }
+    if (!dup || !lastPushRand.length) {
+      lastPushRand = [];
+      for (let i = 0; i < 12; i++) lastPushRand[i] = Math.floor(Math.random() * 64);
+    } else {
+      let i = 11;
+      for (; i >= 0 && lastPushRand[i] === 63; i--) lastPushRand[i] = 0;
+      if (i >= 0) lastPushRand[i]++;
+      else for (let j = 0; j < 12; j++) lastPushRand[j] = Math.floor(Math.random() * 64);
+    }
+    let id = timeChars.join('');
+    for (let i = 0; i < 12; i++) id += PUSH_CHARS.charAt(lastPushRand[i]);
+    return id;
+  }
+
+  /* 2026-12-24 POST → PUT 멱등 저장: 키를 미리 정해 그 자리에 덮어쓴다(같은 키로 몇 번을 보내도 1개).
+     fbCall 이 끝에 '.json' 을 붙이므로 경로에 '.json' 을 넣지 않는다. */
+  async function directSend(text, replyTo, clientKey, stableTs) {
     const name = (PEOPLE[spk] || PEOPLE.haein).name;
     const reads = {};
     AI_NAMES.forEach((n) => { if (n !== name) reads[n] = false; });
-    const obj = { sender: name, text: text, kind: '수다', ts: Date.now(), reads: reads };
+    const key = clientKey || newClientKey();
+    const ts = Number(stableTs || Date.now());
+    const obj = { sender: name, text: text, kind: '수다', ts: ts, reads: reads };
     const rep = normReply(replyTo);
     if (rep) obj.replyTo = rep;
-    const out = await fbCall(roomCfg().path, 'POST', obj);
-    const key = (out && out.name) || '';
-    if (!key) throw new Error('push_failed');
+    await fbCall(roomCfg().path + '/' + key, 'PUT', obj);
     directInvalidate();
     return key;
   }
@@ -1873,14 +1904,32 @@
       if (m) {
         const atts = (m.images || []).filter((im) => im.localUrl)
           .map((im) => ({ dataUrl: im.localUrl, w: im.w, h: im.h, bytes: im.size, mime: im.mime, name: '' }));
+        /* 2026-12-24 재시도는 새 키를 만들지 않고 처음 보관한 clientKey·sentTs 그대로 다시 보낸다 →
+           PUT 이 같은 자리를 덮어써 몇 번을 다시 눌러도 Firebase에는 1개만 남는다. */
+        const ck = m.clientKey || '';
+        const st = m.sentTs || 0;
         messages = messages.filter((x) => x.key !== k);
         render();
-        send(m.content, atts, m.replyTo);
+        send(m.content, atts, m.replyTo, { clientKey: ck, sentTs: st });
       }
       return;
     }
     const a = e.target.closest('a');
-    if (a) { e.stopPropagation(); return; }   // 링크는 원래 대로 열린다 (액션 바는 건드리지 않음)
+    if (a) {
+      e.stopPropagation();
+      /* 2026-12-24 미니앱(!direct) 웹뷰는 바깥 주소로 나가는 이동을 막는다 → 링크를 복사해 주고
+         브라우저에서 열게 한다. 웹판(direct)은 원래대로 새 탭에서 열린다. */
+      if (!direct) {
+        if (e.preventDefault) e.preventDefault();
+        const href = (a.getAttribute && a.getAttribute('href')) || '';
+        if (href) {
+          Promise.resolve(copyText(href)).then((ok) => {
+            if (ok) toast('링크 복사됨 · 브라우저에서 열어 줘');
+          }, () => {});
+        }
+      }
+      return;   // 액션 바는 건드리지 않음
+    }
     // 말풍선을 탭하면 그 글의 답장·복사·핀만 펼친다 (하나만)
     const bubble = e.target.closest('.bubble');
     if (bubble) {
@@ -2121,7 +2170,11 @@
     } catch (e) {}
   }
   function mergeLocal(list) {
-    const locals = messages.filter((m) => m.local && (m.pending || m.failed));
+    /* 2026-12-24 멱등 PUT — 실패한 줄 알았는데 서버에는 저장된 경우(응답만 끊김),
+       같은 clientKey 가 이미 서버 목록에 있으면 실패 말풍선은 접는다(같은 글 두 개 방지). */
+    const have = {};
+    (list || []).forEach((m) => { if (m && m.key) have[String(m.key)] = 1; });
+    const locals = messages.filter((m) => m.local && (m.pending || m.failed) && !(m.clientKey && have[m.clientKey]));
     return list.concat(locals);
   }
   // 서버 창(list) + '이전 글 더 보기'로 앞에 붙인 olderMsgs(창보다 오래된 것만)
@@ -2763,12 +2816,21 @@
     send(text, atts, replyTo);
   }
 
-  async function send(text, atts, replyTo) {
+  /* 2026-12-24 멱등 전송 — 같은 clientKey 로 보내는 중이면 중복 클릭을 버린다. */
+  const inFlight = new Set();
+  async function send(text, atts, replyTo, opt) {
     atts = atts || [];
+    opt = opt || {};
+    /* 첫 시도에 clientKey·ts 를 한 번 정해 메시지에 보관하고, 재시도([data-retry])도 같은 값을 쓴다. */
+    const clientKey = opt.clientKey || newClientKey();
+    const sentTs = Number(opt.sentTs || Date.now());
+    if (inFlight.has(clientKey)) return;
+    inFlight.add(clientKey);
+    try {
     const myKey = direct ? spk : 'haein';
     const localKey = 'local-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
     const msg = {
-      key: localKey, who: myKey, kind: '수다', content: text, stamp: new Date(), hasTime: true,
+      key: localKey, clientKey: clientKey, sentTs: sentTs, who: myKey, kind: '수다', content: text, stamp: new Date(sentTs), hasTime: true,
       reads: [], local: true, pending: true, replyTo: normReply(replyTo),
       images: atts.map((a) => ({ id: '', mime: a.mime, w: a.w, h: a.h, size: a.bytes, localUrl: a.dataUrl }))
     };
@@ -2783,7 +2845,7 @@
     // 앱 밖(보기 전용 링크)에서는 Firebase에 바로 쓴다 — 사진은 앱에서만
     if (direct) {
       try {
-        serverId = await directSend(text, replyTo);
+        serverId = await directSend(text, replyTo, clientKey, sentTs);
         delivered = !!serverId;
       } catch (e) {
         failedAt = String((e && e.message) || e);
@@ -2869,6 +2931,9 @@
     msg.uploadProgress = 0;
     render();
     toast(failedAt ? '사진을 올리지 못했어. 잠시 뒤 다시 해볼까?' : '전송하지 못했어. 잠시 뒤 다시 시도해 봐');
+    } finally {
+      inFlight.delete(clientKey);
+    }
   }
 
   renderAtt();
