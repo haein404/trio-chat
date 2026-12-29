@@ -171,36 +171,55 @@
     flex:0 0 auto; display:inline-flex; align-items:center; gap:4px; padding:1px 8px 1px 6px;
     border-radius:999px; border:1px solid var(--line); background:var(--panel);
     font-size:10.5px; line-height:1.65; color:var(--ink-soft); white-space:nowrap;
+    --pc:#64748B; --pt:#475569;
   }
-  .crew-chip .cdot{width:6px; height:6px; border-radius:50%; background:var(--line-strong); flex:0 0 auto;}
-  .crew-chip .cshort{font-weight:700; font-size:10.5px;}
+  .crew-chip .cdot{width:7px; height:7px; border-radius:50%; background:var(--pc); flex:0 0 auto;}
+  .crew-chip .cshort{font-weight:700; font-size:10.5px; color:var(--pt);}
   .crew-chip .ctime{color:var(--muted); font-size:10px; font-variant-numeric:tabular-nums;}
-  .crew-chip.st-ok .cdot{background:var(--ok); box-shadow:0 0 0 2.5px rgba(47,163,107,.14);}
+  .crew-chip.st-ok .cdot{box-shadow:0 0 0 2.5px color-mix(in srgb, var(--pc) 22%, transparent);}
+  .crew-chip.st-wait .cdot{opacity:.55;}
   .crew-chip.st-late{border-color:#f3cfa0; background:color-mix(in srgb, #fff4e4 62%, var(--panel));}
-  .crew-chip.st-late .cdot{background:#e8a13a; box-shadow:0 0 0 2.5px rgba(232,161,58,.18);}
+  .crew-chip.st-late .cdot{box-shadow:0 0 0 2px #f59e0b;}
   .crew-chip.st-late .ctime{color:#b9761f;}
   html[data-theme="night"] .crew-chip.st-late{background:color-mix(in srgb, #4a3316 62%, var(--panel)); border-color:#6b4a1e;}
   html[data-theme="night"] .crew-chip.st-late .ctime{color:#f0b969;}
+  /* 헤더 상태 줄(읽음 칩)의 ● 도장·짧은 이름도 사람 색으로 (2026-12-30) */
+  .crew-chip.p-lucifer{--pc:#7C3AED; --pt:#6D28D9;}
+  .crew-chip.p-muse{--pc:#16A34A; --pt:#15803D;}
+  .crew-chip.p-paimon{--pc:#2563EB; --pt:#1D4ED8;}
+  .crew-chip.p-muse2{--pc:#EA580C; --pt:#C2410C;}
+  .crew-chip.p-asta{--pc:#DB2777; --pt:#BE185D;}
+  .crew-chip.p-muse3{--pc:#CA8A04; --pt:#A16207;}
+  .crew-chip.p-muse4{--pc:#0891B2; --pt:#0E7490;}
+  html[data-theme="night"] .crew-chip.p-lucifer{--pc:#A78BFA; --pt:#C4B5FD;}
+  html[data-theme="night"] .crew-chip.p-muse{--pc:#4ADE80; --pt:#4ADE80;}
+  html[data-theme="night"] .crew-chip.p-paimon{--pc:#60A5FA; --pt:#93C5FD;}
+  html[data-theme="night"] .crew-chip.p-muse2{--pc:#FB923C; --pt:#FDBA74;}
+  html[data-theme="night"] .crew-chip.p-asta{--pc:#F472B6; --pt:#F9A8D4;}
+  html[data-theme="night"] .crew-chip.p-muse3{--pc:#FACC15; --pt:#FDE047;}
+  html[data-theme="night"] .crew-chip.p-muse4{--pc:#22D3EE; --pt:#67E8F9;}
 
-  /* ---------- 말풍선 읽음 도장 (세로 색깔 동그라미: 루·메·파) ---------- */
-  .rbadges{display:flex; flex-direction:column; align-items:center; gap:3px; line-height:1; margin-bottom:2px;}
+  /* ---------- 읽은 사람 컬러점 (2026-12-30 — 말풍선 아래 세로 점에서 이름 옆 가로 한 줄로 이동) ---------- */
+  .rbadges{display:inline-flex; flex-direction:row; align-items:center; gap:3px; line-height:1; margin:0; flex:0 0 auto; vertical-align:middle;}
   .rbadges .rbd{
-    display:block; width:6px; height:6px; border-radius:50%;
+    display:block; width:9px; height:9px; border-radius:50%;
+    box-shadow:0 0 0 1.5px var(--panel);
   }
-  .rbadges .rbd.on.lu{background:#8b5cf6;}
-  .rbadges .rbd.on.me{background:#22c55e;}
-  .rbadges .rbd.on.pa{background:#3b82f6;}
-  .rbadges .rbd.on.mu{background:#f59e0b;}
-  .rbadges .rbd.on.as{background:#06b6d4;}
-  .rbadges .rbd.on.ra{background:#10b981;}
-  .rbadges .rbd.on.ri{background:#0ea5e9;}
-  html[data-theme="night"] .rbadges .rbd.on.lu{background:#a78bfa;}
-  html[data-theme="night"] .rbadges .rbd.on.me{background:#4ade80;}
-  html[data-theme="night"] .rbadges .rbd.on.pa{background:#60a5fa;}
-  html[data-theme="night"] .rbadges .rbd.on.mu{background:#fbbf24;}
-  html[data-theme="night"] .rbadges .rbd.on.as{background:#22d3ee;}
-  html[data-theme="night"] .rbadges .rbd.on.ra{background:#34d399;}
-  html[data-theme="night"] .rbadges .rbd.on.ri{background:#7dd3fc;}
+  /* 7명 색상환 7등분 고대비 팔레트 — lu=도현 보라 · me=건우 초록 · pa=동하 파랑 · mu=나린 주황 · as=다민 핫핑크 · ra=라온 골드 · ri=리안 시안 */
+  .rbadges .rbd.on.lu{background:#7C3AED;}
+  .rbadges .rbd.on.me{background:#16A34A;}
+  .rbadges .rbd.on.pa{background:#2563EB;}
+  .rbadges .rbd.on.mu{background:#EA580C;}
+  .rbadges .rbd.on.as{background:#DB2777;}
+  .rbadges .rbd.on.ra{background:#CA8A04;}
+  .rbadges .rbd.on.ri{background:#0891B2;}
+  html[data-theme="night"] .rbadges .rbd.on.lu{background:#A78BFA;}
+  html[data-theme="night"] .rbadges .rbd.on.me{background:#4ADE80;}
+  html[data-theme="night"] .rbadges .rbd.on.pa{background:#60A5FA;}
+  html[data-theme="night"] .rbadges .rbd.on.mu{background:#FB923C;}
+  html[data-theme="night"] .rbadges .rbd.on.as{background:#F472B6;}
+  html[data-theme="night"] .rbadges .rbd.on.ra{background:#FACC15;}
+  html[data-theme="night"] .rbadges .rbd.on.ri{background:#22D3EE;}
   .icon-btn{width:38px; height:38px; border-radius:13px; display:grid; place-items:center; font-size:17px; background:var(--panel); border:1px solid var(--line); box-shadow:var(--shadow);}
   .icon-btn:active{transform:scale(.94);}
   .icon-btn.spin svg{animation:spin .9s linear infinite;}
@@ -252,21 +271,22 @@
     font-family:"Jua"; font-size:16px; user-select:none;
   }
   .av.haein{background:linear-gradient(140deg,#ffe08a,#ffd0e4); color:#6b4410;}
-  .av.lucifer{background:linear-gradient(140deg,#ffd1e3,#ff8fb8); color:#5a1e38;}
+  /* 2026-12-30 사람별 색 전면 재설계(색상환 7등분) — 아바타 그라데이션도 같은 색군으로 */
+  .av.lucifer{background:linear-gradient(140deg,#d8c7ff,#8b5cf6); color:#2e1065;}
   .av.samael{background:linear-gradient(140deg,#4a3677,#2a1e4a); color:#e9e2ff;}
-  .av.muse{background:linear-gradient(140deg,#b8f0e0,#6fd3bb); color:#0f3f37;}
-  /* 총무팀 동하 — 연보라/라벤더(도현 핑크·사마엘 보라·건우 민트와 구분되는 깔끔한 톤) */
-  .av.paimon{background:linear-gradient(140deg,#e6dbff,#b49af0); color:#2c1a55;}
-  /* 디자인팀 나린 — 오렌지/코랄(도현 핑크·건우 민트·동하 라벤더와 구분) */
-  .av.muse2{background:linear-gradient(140deg,#ffd9a0,#ff9f5a); color:#5a2a00;}
-  /* 정보팀 다민 — 시안/아쿠아(정보·데이터 톤, 🔮 아바타) */
-  .av.asta{background:linear-gradient(140deg,#bdf3f6,#3ec7d8); color:#0b3a44;}
+  .av.muse{background:linear-gradient(140deg,#bbf7d0,#22c55e); color:#052e16;}
+  /* 총무팀 동하 — 코발트 블루 */
+  .av.paimon{background:linear-gradient(140deg,#bfdbfe,#3b82f6); color:#172554;}
+  /* 디자인팀 나린 — 비비드 오렌지 */
+  .av.muse2{background:linear-gradient(140deg,#fed7aa,#fb923c); color:#7c2d12;}
+  /* 정보팀 다민 — 핫핑크/마젠타(🔮 아바타) */
+  .av.asta{background:linear-gradient(140deg,#fbcfe8,#ec4899); color:#831843;}
   /* 전산팀 태오(옛 오라클) — 슬레이트(방 활동 멤버 아님, 과거·외부 글 표시용) */
   .av.oracle{background:linear-gradient(140deg,#e2e8f0,#94a3b8); color:#1e293b;}
-  /* 2026-12-29 합류한 윤라온(라온) — 에메랄드/민트(🌿 아바타) */
-  .av.muse3{background:linear-gradient(140deg,#b7f4d2,#1fb886); color:#083b2c;}
-  /* 2026-12-29 합류한 한리안(리안) — 스카이/하늘빛(💧 아바타) */
-  .av.muse4{background:linear-gradient(140deg,#cfe8ff,#4fb3f2); color:#0b3350;}
+  /* 2026-12-29 합류한 윤라온(라온) — 골드/머스타드(🌿 아바타) */
+  .av.muse3{background:linear-gradient(140deg,#fef08a,#eab308); color:#713f12;}
+  /* 2026-12-29 합류한 한리안(리안) — 시안/청록(💧 아바타) */
+  .av.muse4{background:linear-gradient(140deg,#a5f3fc,#06b6d4); color:#164e63;}
   /* (레거시) 2026-12-22 활동 목록에서 뺀 홍보팀 버드 — 과거 글 표시용 */
   .av.bird{background:linear-gradient(140deg,#dde3ff,#96a8f5); color:#1e2a5a;}
   .av.spacer{background:transparent;}
@@ -287,9 +307,36 @@
   }
   .stack{min-width:0; max-width:100%; flex:1 1 auto; display:flex; flex-direction:column; align-items:flex-start;}
   .rowm.s-haein .stack{max-width:88%;}
-  .who{font-size:11.5px; color:var(--muted); margin:0 0 4px 2px; display:flex; align-items:center; gap:6px;}
-  .who b{font-weight:700; color:var(--ink-soft); font-size:12px;}
-  .kind{font-size:10px; padding:2px 7px; border-radius:999px; background:var(--chip); color:var(--chip-ink); border:1px solid var(--line);}
+  .who{font-size:11.5px; color:var(--muted); margin:0 0 4px 2px; display:flex; align-items:center; flex-wrap:wrap; column-gap:6px; row-gap:3px; max-width:100%; min-width:0;}
+  .who b{font-weight:700; color:var(--pt, var(--ink-soft)); font-size:12.5px;}
+  .kind{font-size:10px; padding:2px 7px; border-radius:999px; background:color-mix(in srgb, var(--pc, #64748B) 10%, var(--panel)); color:var(--pt, var(--chip-ink)); border:1px solid color-mix(in srgb, var(--pc, #64748B) 32%, var(--line)); font-weight:600;}
+
+  /* ---------- 사람별 색 토큰 (2026-12-30 해인 요청: 각자 색이 한눈에 확 띄게, 색상환 7등분) ----------
+     --pc 점·테두리·왼쪽 띠(진한 원색) · --pt 이름·태그 글씨(라이트 흰 배경 대비 4.5:1 이상)
+     --pbg 말풍선 옅은 배경 틴트 · --pbd 말풍선 테두리 */
+  .rowm.s-lucifer{--pc:#7C3AED; --pt:#6D28D9; --pbg:#f6f1fe; --pbd:#d9c8fb;}
+  .rowm.s-muse{--pc:#16A34A; --pt:#15803D; --pbg:#eff9f2; --pbd:#bfe8cd;}
+  .rowm.s-paimon{--pc:#2563EB; --pt:#1D4ED8; --pbg:#f0f4ff; --pbd:#c3d4fb;}
+  .rowm.s-muse2{--pc:#EA580C; --pt:#C2410C; --pbg:#fef3ee; --pbd:#fbc9ae;}
+  .rowm.s-asta{--pc:#DB2777; --pt:#BE185D; --pbg:#fef0f5; --pbd:#f9bfd6;}
+  .rowm.s-muse3{--pc:#CA8A04; --pt:#A16207; --pbg:#fbf6eb; --pbd:#ecd596;}
+  .rowm.s-muse4{--pc:#0891B2; --pt:#0E7490; --pbg:#eef7fa; --pbd:#b3e0ea;}
+  .rowm.s-oracle{--pc:#64748B; --pt:#475569; --pbg:#f4f6f8; --pbd:#cbd5e1;}
+  .rowm.s-bird{--pc:#4F46E5; --pt:#4338CA; --pbg:#f2f2ff; --pbd:#c7cbf7;}
+  .rowm.s-samael{--pc:#7C3AED; --pt:#6D28D9; --pbg:#f6f1fe; --pbd:#d9c8fb;}
+  html[data-theme="night"] .rowm.s-lucifer{--pc:#A78BFA; --pt:#C4B5FD; --pbg:#32294a; --pbd:#4c3d74;}
+  html[data-theme="night"] .rowm.s-muse{--pc:#4ADE80; --pt:#4ADE80; --pbg:#223a30; --pbd:#2f5a44;}
+  html[data-theme="night"] .rowm.s-paimon{--pc:#60A5FA; --pt:#93C5FD; --pbg:#24304a; --pbd:#34496e;}
+  html[data-theme="night"] .rowm.s-muse2{--pc:#FB923C; --pt:#FDBA74; --pbg:#442e26; --pbd:#6b452f;}
+  html[data-theme="night"] .rowm.s-asta{--pc:#F472B6; --pt:#F9A8D4; --pbg:#412637; --pbd:#6b3954;}
+  html[data-theme="night"] .rowm.s-muse3{--pc:#FACC15; --pt:#FDE047; --pbg:#3f3625; --pbd:#5f5127;}
+  html[data-theme="night"] .rowm.s-muse4{--pc:#22D3EE; --pt:#67E8F9; --pbg:#203741; --pbd:#2b5562;}
+  html[data-theme="night"] .rowm.s-oracle{--pc:#94A3B8; --pt:#CBD5E1; --pbg:#2a2f36; --pbd:#3d4652;}
+  html[data-theme="night"] .rowm.s-bird{--pc:#818CF8; --pt:#A5B4FC; --pbg:#272b45; --pbd:#3c4370;}
+  html[data-theme="night"] .rowm.s-samael{--pc:#A78BFA; --pt:#C4B5FD; --pbg:#32294a; --pbd:#4c3d74;}
+  .rowm .av{box-shadow:0 0 0 2px color-mix(in srgb, var(--pc, #e5e7eb) 65%, transparent);}
+  .rowm .bubble{background:var(--pbg, #ffffff); border-color:var(--pbd, #e5e7eb); border-left:3px solid var(--pc, #e5e7eb);}
+  html[data-theme="night"] .rowm .bubble{background:var(--pbg, #24262b); border-color:var(--pbd, #343740); border-left:3px solid var(--pc, #343740);}
   .line{display:flex; flex-direction:column; align-items:flex-start; gap:3px; min-width:0; width:100%; max-width:100%;}
   .rowm.s-haein .line{align-items:flex-end;}
   .bubble{
@@ -301,24 +348,6 @@
     background:#ffffff; color:#111827;
   }
   html[data-theme="night"] .bubble{background:#24262b; color:#f3f4f6; border-color:#343740;}
-  .rowm.s-lucifer .who b{color:#7c3aed;}
-  .rowm.s-muse .who b{color:#0d9488;}
-  .rowm.s-paimon .who b{color:#2563eb;}
-  .rowm.s-muse2 .who b{color:#c2410c;}
-  .rowm.s-asta .who b{color:#0e7490;}
-  .rowm.s-muse3 .who b{color:#047857;}
-  .rowm.s-muse4 .who b{color:#0369a1;}
-  .rowm.s-oracle .who b{color:#475569;}
-  .rowm.s-bird .who b{color:#4338ca;}
-  html[data-theme="night"] .rowm.s-lucifer .who b{color:#c4b5fd;}
-  html[data-theme="night"] .rowm.s-muse .who b{color:#5eead4;}
-  html[data-theme="night"] .rowm.s-paimon .who b{color:#93c5fd;}
-  html[data-theme="night"] .rowm.s-muse2 .who b{color:#fdba74;}
-  html[data-theme="night"] .rowm.s-asta .who b{color:#67e8f9;}
-  html[data-theme="night"] .rowm.s-muse3 .who b{color:#6ee7b7;}
-  html[data-theme="night"] .rowm.s-muse4 .who b{color:#7dd3fc;}
-  html[data-theme="night"] .rowm.s-oracle .who b{color:#cbd5e1;}
-  html[data-theme="night"] .rowm.s-bird .who b{color:#a5b4fc;}
   .rowm.s-lucifer .bubble,
   .rowm.s-samael .bubble,
   .rowm.s-muse .bubble,
@@ -327,7 +356,7 @@
   .rowm.s-asta .bubble,
   .rowm.s-muse3 .bubble,
   .rowm.s-muse4 .bubble,
-  .rowm.s-bird .bubble{background:#ffffff; color:#111827; border-color:#e5e7eb;}
+  .rowm.s-bird .bubble{color:#111827;}
   html[data-theme="night"] .rowm.s-lucifer .bubble,
   html[data-theme="night"] .rowm.s-samael .bubble,
   html[data-theme="night"] .rowm.s-muse .bubble,
@@ -336,11 +365,11 @@
   html[data-theme="night"] .rowm.s-asta .bubble,
   html[data-theme="night"] .rowm.s-muse3 .bubble,
   html[data-theme="night"] .rowm.s-muse4 .bubble,
-  html[data-theme="night"] .rowm.s-bird .bubble{background:#24262b; color:#f3f4f6; border-color:#343740;}
+  html[data-theme="night"] .rowm.s-bird .bubble{color:#f3f4f6;}
   .rowm.s-haein{flex-direction:row-reverse; margin-left:auto;}
   .rowm.s-haein .stack{align-items:flex-end;}
-  .rowm.s-haein .bubble{background:#fef9e7; color:#1f2329; border-color:#efe2b6;}
-  html[data-theme="night"] .rowm.s-haein .bubble{background:#342e1e; color:#f6eccd; border-color:#4b422b;}
+  .rowm.s-haein .bubble{background:#fef9e7; color:#1f2329; border-color:#efe2b6; border-left:3px solid #f2c94c;}
+  html[data-theme="night"] .rowm.s-haein .bubble{background:#342e1e; color:#f6eccd; border-color:#4b422b; border-left-color:#b7922e;}
   .bubble a, .pinitem .bd a, .sysrow a{
     color:#0b63c5; text-decoration:underline; text-underline-offset:2px;
     word-break:break-all; overflow-wrap:anywhere; font-weight:500;
@@ -1202,18 +1231,21 @@
     return { hit: hit, ts: ts };
   }
 
-  // 말풍선 옆 세로 작은 동그라미 — 읽은 사람만 색깔 점으로 표시(아무도 안 읽으면 빈칸)
+  // 이름 옆 가로 컬러점 — 읽은 사람만 색깔 점으로 표시(아무도 안 읽으면 빈칸)
+  // 2026-12-30: 말풍선 아래 세로 점에서 닉네임·[종류] 배지 바로 오른쪽 가로 한 줄로 이동
   function badgesHtml(m) {
     if (!m || m.who === 'system' || m.who === 'gemini' || m.local) return '';
     const info = readInfo(m);
     let out = '';
+    const names = [];
     crewList().forEach((c) => {
       if (c.key === m.who) return;
       if (!info.hit[c.name]) return;
+      names.push(c.name);
       out += '<i class="rbd ' + c.mark + ' on" data-rb="' + esc(c.name) + '" title="' +
-        esc(c.name + ' 읽음') + '"></i>';
+        esc(c.name + ' 읽음') + '" aria-label="' + esc(c.name + ' 읽음') + '"></i>';
     });
-    return out ? '<span class="rbadges">' + out + '</span>' : '';
+    return out ? '<span class="rbadges" role="img" aria-label="' + esc('읽은 사람: ' + names.join(', ')) + '">' + out + '</span>' : '';
   }
 
   // 셋의 상태: 마지막으로 확인한 뒤 온 글이 없으면 ok · 10분 안이면 확인 전 · 10분 넘으면 late
@@ -1259,7 +1291,7 @@
     el.innerHTML = st.map((c) => {
       const tip = c.name + (c.role ? ' (' + c.role + ')' : '') + ' · ' + c.stateText + ' · 마지막 확인 ' + (c.label || '기록 없음') +
         (c.unread ? ' · 안 읽은 글 ' + c.unread + '개' : ' · 안 읽은 글 없음');
-      return '<button type="button" class="crew-chip ' + c.cls + '" data-crew="' + c.key + '" data-state="' + c.state +
+      return '<button type="button" class="crew-chip ' + c.cls + ' p-' + c.key + '" data-crew="' + c.key + '" data-state="' + c.state +
         '" data-unread="' + c.unread + '" title="' + esc(tip) + '">' +
         '<span class="cdot"></span><span class="cshort">' + esc(c.short) + '</span>' +
         '<span class="ctime">' + esc(c.label || '—') + '</span></button>';
@@ -1847,10 +1879,9 @@
       const clamped = isLong && !expandAll && !m.expanded;
 
       let meta = '<div class="meta">';
-      if (!m.pending && !m.failed) {
-        const bd = badgesHtml(m);
-        if (bd) meta += bd;
-      }
+      const bd = (!m.pending && !m.failed) ? badgesHtml(m) : '';
+      // 이어 쓴 글(cont)은 이름 줄이 없으니 시간 줄에 가로로 남긴다 — 보통 글은 이름 옆(.who)으로
+      if (cont && bd) meta += bd;
       if (m.stamp && m.hasTime !== false) meta += '<span>' + esc(timeLabel(m.stamp)) + '</span>';
       if (m.pending) meta += '<span class="pending">' + (m.uploadProgress ? '사진 올리는 중 ' + Math.round(m.uploadProgress * 100) + '%' : '보내는 중…') + '</span>';
       if (m.failed) meta += '<span class="fail" data-retry="' + esc(m.key) + '">전송 실패 · 다시</span>';
@@ -1871,10 +1902,11 @@
       html += '<div class="stack">';
       if (!cont) {
         html += '<div class="who"><b>' + esc(p.name) + '</b>' +
-          (mood && String(m.mood).trim() !== moodGlyph(m.mood)
-            ? '<span class="moodchip" title="' + esc('기분 · ' + m.mood) + '">' + esc(m.mood) + '</span>' : '') +
+          (m.kind && m.kind !== '수다' && m.kind !== '대화' ? '<span class="kind">' + esc(m.kind) + '</span>' : '') +
+          bd +
           (m.pin ? '<span class="pinned-mark" title="고정된 글">📌</span>' : '') +
-          (m.kind && m.kind !== '수다' && m.kind !== '대화' ? '<span class="kind">' + esc(m.kind) + '</span>' : '') + '</div>';
+          (mood && String(m.mood).trim() !== moodGlyph(m.mood)
+            ? '<span class="moodchip" title="' + esc('기분 · ' + m.mood) + '">' + esc(m.mood) + '</span>' : '') + '</div>';
       } else if (m.pin) {
         html += '<div class="who"><span class="pinned-mark" title="고정된 글">📌</span></div>';
       }
