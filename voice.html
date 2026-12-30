@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<!-- Lilith Company 보이스챗 방 — GitHub Pages(haein404/trio-chat) 전용 voice.html (2026-12-31 제작)
+     · 기존 index.html(웹 단톡방)은 그대로 두고 이 파일 하나만 추가한다.
+     · 로그인: index.html 과 같은 Firebase 방 계정(trio-room@lilith.house) + localStorage 키(trio.unlock2·trio.auth·trio.theme) 공유.
+     · 비밀값 없음: 방 비밀번호는 입력창으로만 받고, idToken 은 로그인 후 메모리/localStorage 에서만 쓴다. 아래 apiKey 는 index.html 과 같은 공개 웹 키(공개 저장소에 이미 있는 값).
+     · 말하기: Web Speech API (ko-KR) · 읽어주기: speechSynthesis (ko-KR) · 실시간 아스타: POST signal.seoungwan.kr/voice/ask (없으면 폴링+TTS 로 자동 폴백).
+     · trioChat/voiceTurn 은 2026-12-31 RTDB 규칙 확인 결과 401 → 쓰지 않고 화면 로컬 상태만 표시. -->
+<html lang="ko" data-theme="light" data-wide>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+<title>Lilith Company 보이스</title>
+<meta name="description" content="Lilith Company 보이스챗 방 — 눌러서 말하면 팀 8인이 답장을 음성으로 읽어 줘요" />
+<meta name="theme-color" content="#fff0f6" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Lilith 보이스" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎙️%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg1:#f6f7f9; --bg2:#f2f3f6; --bg3:#eceef2;
+    --panel:#ffffff;
+    --ink:#1f2329; --ink-soft:#4b5563; --muted:#868e96;
+    --line:#e5e7eb; --line-strong:#d1d5db;
+    --lilac:#d96b96; --lilac-deep:#c4517e; --lilac-soft:#f7eef2;
+    --shadow:0 2px 8px rgba(15,23,42,.05);
+    --chip:#f1f3f5; --chip-ink:#495057;
+    --ok:#2fa36b;
+    --red1:#ff6b6b; --red2:#d81e2c;
+  }
+  html[data-theme="night"]{
+    --bg1:#16171a; --bg2:#1b1c20; --bg3:#121316;
+    --panel:#202227;
+    --ink:#eceef2; --ink-soft:#c5cbd3; --muted:#8b939e;
+    --line:#2e3138; --line-strong:#3f434c;
+    --lilac:#d97aa0; --lilac-deep:#e588ad; --lilac-soft:#2b2228;
+    --shadow:0 4px 12px rgba(0,0,0,.35);
+    --chip:#2a2d34; --chip-ink:#d1d5db;
+    --ok:#5fd39b;
+    --red1:#ff7a7a; --red2:#f03a48;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0; color:var(--ink);
+    font-family:"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+    background:
+      radial-gradient(1100px 520px at 8% -8%, var(--lilac-soft) 0%, transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, var(--bg2) 0%, transparent 55%),
+      linear-gradient(160deg, var(--bg1) 0%, var(--bg2) 52%, var(--bg3) 100%);
+    background-attachment:fixed;
+    overflow:hidden;
+  }
+  button{font-family:inherit; cursor:pointer; border:0; background:none; color:inherit;}
+  input,textarea{font-family:inherit; font-size:16px; color:var(--ink);}
+  ::selection{background:#ffc2da; color:#3f2234;}
+  a{color:inherit;}
+
+  /* ---------- LOCK (index.html 과 같은 모양) ---------- */
+  #lock{
+    position:fixed; inset:0; z-index:60; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; padding:24px 20px calc(24px + env(safe-area-inset-bottom));
+    background:
+      radial-gradient(700px 420px at 50% -10%, #ffffff 0%, transparent 55%),
+      linear-gradient(165deg, var(--bg1), var(--bg2) 60%, var(--bg3));
+  }
+  html[data-theme="night"] #lock{
+    background:
+      radial-gradient(700px 420px at 50% -10%, #3d1f30 0%, transparent 55%),
+      linear-gradient(165deg, #1f0f18, #2b1522 55%, #1c1018);
+  }
+  .lock-inner{width:100%; max-width:360px; text-align:center;}
+  .trio{display:flex; justify-content:center; margin-bottom:18px;}
+  .trio .av{width:46px; height:46px; font-size:19px; border-radius:16px; margin:0 -9px; border:3px solid var(--panel); box-shadow:var(--shadow);}
+  .lock h1{font-family:"Jua"; font-size:25px; margin:6px 0 4px; letter-spacing:.02em;}
+  .lock .sub{color:var(--muted); font-size:13px; margin-bottom:24px; line-height:1.55;}
+  .err{color:#e2536b; font-size:13px; min-height:20px; margin:2px 0 8px; line-height:1.5;}
+  .shake{animation:shake .38s;}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+  .pwbox{display:flex; flex-direction:column; gap:9px; margin-top:6px;}
+  .pwbox input{
+    width:100%; height:54px; padding:0 16px; border-radius:18px; text-align:center;
+    border:1.5px solid var(--line); background:var(--panel); color:var(--ink);
+    font-size:17px; letter-spacing:.08em; outline:none;
+    box-shadow:0 6px 14px -12px rgba(219,70,130,.4);
+  }
+  .pwbox input:focus{border-color:var(--lilac); box-shadow:0 0 0 3px rgba(255,133,179,.22);}
+  .pwbox .go{
+    height:50px; border-radius:18px; font-family:"Jua"; font-size:17px;
+    background:linear-gradient(150deg,#ff8fb8,#eb4c89); color:#fff;
+    box-shadow:0 10px 22px -14px rgba(235,76,137,.9); transition:transform .08s;
+  }
+  .pwbox .go:active{transform:scale(.97);}
+  .pwbox .go:disabled{opacity:.55;}
+  .lock .hint{margin-top:14px; font-size:12px; color:var(--muted); line-height:1.6;}
+
+  /* ---------- 아바타 색 (index.html 그대로) ---------- */
+  .av{
+    flex:0 0 auto; width:36px; height:36px; border-radius:13px; display:grid; place-items:center;
+    font-family:"Jua"; font-size:16px; user-select:none; line-height:1;
+  }
+  .av.haein{background:linear-gradient(140deg,#ffe08a,#ffd0e4); color:#6b4410;}
+  .av.lucifer{background:linear-gradient(140deg,#d8c7ff,#8b5cf6); color:#2e1065;}
+  .av.muse{background:linear-gradient(140deg,#bbf7d0,#22c55e); color:#052e16;}
+  .av.paimon{background:linear-gradient(140deg,#bfdbfe,#3b82f6); color:#172554;}
+  .av.muse2{background:linear-gradient(140deg,#fed7aa,#fb923c); color:#7c2d12;}
+  .av.asta{background:linear-gradient(140deg,#fbcfe8,#ec4899); color:#831843;}
+  .av.oracle{background:linear-gradient(140deg,#e2e8f0,#94a3b8); color:#1e293b;}
+  .av.muse3{background:linear-gradient(140deg,#fef08a,#eab308); color:#713f12;}
+  .av.muse4{background:linear-gradient(140deg,#a5f3fc,#06b6d4); color:#164e63;}
+
+  /* 사람별 색 토큰 (index.html 7등분 팔레트 + 태오 슬레이트) */
+  .m-lucifer{--pc:#7C3AED; --pt:#6D28D9; --pbg:#f6f1fe; --pbd:#d9c8fb;}
+  .m-muse{--pc:#16A34A; --pt:#15803D; --pbg:#eff9f2; --pbd:#bfe8cd;}
+  .m-paimon{--pc:#2563EB; --pt:#1D4ED8; --pbg:#f0f4ff; --pbd:#c3d4fb;}
+  .m-muse2{--pc:#EA580C; --pt:#C2410C; --pbg:#fef3ee; --pbd:#fbc9ae;}
+  .m-asta{--pc:#DB2777; --pt:#BE185D; --pbg:#fef0f5; --pbd:#f9bfd6;}
+  .m-muse3{--pc:#CA8A04; --pt:#A16207; --pbg:#fbf6eb; --pbd:#ecd596;}
+  .m-muse4{--pc:#0891B2; --pt:#0E7490; --pbg:#eef7fa; --pbd:#b3e0ea;}
+  .m-oracle{--pc:#64748B; --pt:#475569; --pbg:#f4f6f8; --pbd:#cbd5e1;}
+  html[data-theme="night"] .m-lucifer{--pc:#A78BFA; --pt:#C4B5FD; --pbg:#32294a; --pbd:#4c3d74;}
+  html[data-theme="night"] .m-muse{--pc:#4ADE80; --pt:#4ADE80; --pbg:#223a30; --pbd:#2f5a44;}
+  html[data-theme="night"] .m-paimon{--pc:#60A5FA; --pt:#93C5FD; --pbg:#24304a; --pbd:#34496e;}
+  html[data-theme="night"] .m-muse2{--pc:#FB923C; --pt:#FDBA74; --pbg:#442e26; --pbd:#6b452f;}
+  html[data-theme="night"] .m-asta{--pc:#F472B6; --pt:#F9A8D4; --pbg:#412637; --pbd:#6b3954;}
+  html[data-theme="night"] .m-muse3{--pc:#FACC15; --pt:#FDE047; --pbg:#3f3625; --pbd:#5f5127;}
+  html[data-theme="night"] .m-muse4{--pc:#22D3EE; --pt:#67E8F9; --pbg:#203741; --pbd:#2b5562;}
+  html[data-theme="night"] .m-oracle{--pc:#94A3B8; --pt:#CBD5E1; --pbg:#2a2f36; --pbd:#3d4652;}
+
+  /* ---------- APP ---------- */
+  #app{display:flex; flex-direction:column; height:100%; height:100dvh; opacity:0; transition:opacity .3s;}
+  #app.show{opacity:1;}
+  header{
+    flex:0 0 auto; padding:calc(9px + env(safe-area-inset-top)) 12px 9px;
+    display:flex; align-items:center; gap:8px;
+    background:var(--panel);
+    background:color-mix(in srgb, var(--panel) 84%, transparent);
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line); z-index:20;
+  }
+  .htitle{min-width:0; flex:1 1 auto; display:flex; align-items:center; gap:8px; overflow:hidden;}
+  .hic{font-size:22px; flex:0 0 auto;}
+  .htxt{min-width:0; flex:1 1 auto; overflow:hidden;}
+  .htxt h1{font-family:"Jua"; font-size:16.5px; margin:0; line-height:1.2; letter-spacing:.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .htxt .st{font-size:10.5px; color:var(--muted); display:flex; align-items:center; gap:5px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .dot{width:7px; height:7px; border-radius:50%; background:var(--line-strong); display:inline-block; flex:0 0 auto;}
+  .dot.ok{background:var(--ok); box-shadow:0 0 0 3px rgba(47,163,107,.14);}
+  .dot.warn{background:#e8a13a; box-shadow:0 0 0 3px rgba(232,161,58,.16);}
+  .dot.red{background:#e0435a; box-shadow:0 0 0 3px rgba(224,67,90,.18);}
+  .backlink{
+    flex:0 0 auto; font-size:12px; font-weight:700; color:var(--lilac-deep); text-decoration:none;
+    padding:8px 10px; border-radius:12px; border:1.5px solid var(--line); background:var(--panel);
+    white-space:nowrap;
+  }
+  .backlink:active{transform:scale(.97);}
+  .icon-btn{flex:0 0 auto; width:36px; height:36px; border-radius:12px; display:grid; place-items:center; font-size:16px; background:var(--panel); border:1px solid var(--line); box-shadow:var(--shadow);}
+  .icon-btn:active{transform:scale(.94);}
+
+  main{
+    flex:1 1 auto; overflow-y:auto; -webkit-overflow-scrolling:touch; min-height:0;
+    padding:10px 12px 14px; scroll-behavior:smooth;
+  }
+  .wrap{width:100%; max-width:720px; margin:0 auto; display:flex; flex-direction:column; gap:10px;}
+
+  /* ---------- 8인 컬러 아바타 무대 ---------- */
+  .stage{
+    display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px;
+  }
+  .memp{
+    position:relative; display:flex; flex-direction:column; align-items:center; gap:3px;
+    padding:8px 2px 6px; border-radius:18px; background:var(--panel);
+    border:1.5px solid var(--line); min-width:0; box-shadow:var(--shadow);
+    transition:transform .08s, border-color .15s, box-shadow .15s, background .15s;
+  }
+  .memp:active{transform:scale(.96);}
+  .memp .av{width:44px; height:44px; font-size:20px; border-radius:15px;}
+  .memp .mname{font-size:12px; font-weight:700; color:var(--ink-soft); white-space:nowrap; line-height:1.2;}
+  .memp .mname .rt{font-size:10px; margin-left:1px; filter:drop-shadow(0 0 3px rgba(245,158,11,.65));}
+  .memp.sel{border-color:var(--pc); background:color-mix(in srgb, var(--pc) 9%, var(--panel)); box-shadow:0 0 0 3px color-mix(in srgb, var(--pc) 24%, transparent);}
+  .memp.sel .mname{color:var(--pt);}
+  .memp .selmark{
+    position:absolute; top:-6px; right:-4px; width:19px; height:19px; border-radius:50%;
+    background:var(--pc); color:#fff; font-size:11px; font-weight:800; display:none; place-items:center;
+    box-shadow:0 2px 6px rgba(0,0,0,.22);
+  }
+  .memp.sel .selmark{display:grid;}
+  /* 현재 말하는 사람 / 방금 답장 읽는 사람 — 불빛 글로우 */
+  .memp.speaking .av{animation:glow 1.05s ease-in-out infinite alternate;}
+  .memp.speaking .mname{color:var(--pt);}
+  .memp.speaking::after{
+    content:"🔊"; position:absolute; top:-7px; left:-4px; font-size:15px;
+    filter:drop-shadow(0 0 6px var(--pc)); animation:bob .9s ease-in-out infinite alternate;
+  }
+  @keyframes glow{
+    from{box-shadow:0 0 0 3px color-mix(in srgb, var(--pc) 34%, transparent), 0 0 10px 2px var(--pc); transform:scale(1);}
+    to{box-shadow:0 0 0 6px color-mix(in srgb, var(--pc) 40%, transparent), 0 0 24px 9px var(--pc); transform:scale(1.07);}
+  }
+  @keyframes bob{from{transform:translateY(0)}to{transform:translateY(-2px)}}
+  /* 아스타 실시간 응답 대기 */
+  .memp.waiting .av{animation:waitPulse 1.15s ease-in-out infinite;}
+  .memp.waiting::before{
+    content:"⚡"; position:absolute; bottom:26px; right:8px; font-size:13px;
+    animation:spark 1s ease-in-out infinite;
+  }
+  @keyframes waitPulse{0%,100%{transform:scale(1); filter:brightness(1)}50%{transform:scale(.93); filter:brightness(1.25) drop-shadow(0 0 8px var(--pc))}}
+  @keyframes spark{0%,100%{opacity:.35; transform:scale(.9)}50%{opacity:1; transform:scale(1.2)}}
+
+  .targetline{display:flex; align-items:center; gap:6px; min-width:0;}
+  .targetpill{
+    flex:1 1 auto; min-width:0; font-size:12px; padding:7px 12px; border-radius:999px;
+    background:var(--chip); color:var(--chip-ink); border:1.5px solid var(--line);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .targetpill b{color:var(--pt, var(--ink));}
+  .targetpill.on{background:color-mix(in srgb, var(--pc, var(--lilac)) 12%, var(--panel)); border-color:var(--pc, var(--lilac)); color:var(--ink);}
+  .targetclear{flex:0 0 auto; font-size:11.5px; padding:7px 10px; border-radius:999px; border:1.5px solid var(--line); background:var(--panel); color:var(--ink-soft);}
+  .targetclear[disabled]{opacity:.45;}
+
+  /* ---------- 최근 대화 자막 피드 ---------- */
+  .feedcap{display:flex; align-items:center; justify-content:space-between; margin-top:2px;}
+  .feedcap h2{font-family:"Jua"; font-size:13.5px; margin:0; color:var(--ink-soft); font-weight:400; letter-spacing:.01em;}
+  .feedcap .fcnt{font-size:11px; color:var(--muted);}
+  #feed{display:flex; flex-direction:column; gap:6px; min-width:0;}
+  .fitem{
+    position:relative; border-radius:16px; padding:8px 10px 9px;
+    background:var(--pbg, var(--panel)); border:1px solid var(--pbd, var(--line));
+    border-left:3px solid var(--pc, var(--line-strong)); min-width:0;
+    transition:box-shadow .15s, transform .15s;
+  }
+  .fitem.haein{background:color-mix(in srgb, #f2c94c 13%, var(--panel)); border-color:#efe2b6; border-left-color:#f2c94c;}
+  html[data-theme="night"] .fitem.haein{background:#342e1e; border-color:#4b422b; border-left-color:#b7922e;}
+  .fitem.reading{box-shadow:0 0 0 2.5px var(--pc, var(--lilac)), 0 0 18px -2px var(--pc, var(--lilac));}
+  .fhead{display:flex; align-items:center; gap:6px; min-width:0; margin-bottom:3px;}
+  .fhead .fav{width:20px; height:20px; border-radius:7px; font-size:11px; flex:0 0 auto; display:grid; place-items:center; font-family:"Jua";}
+  .fhead .fav.haein{background:linear-gradient(140deg,#ffe08a,#ffd0e4); color:#6b4410;}
+  .fhead b{font-size:12px; color:var(--pt, var(--ink-soft)); white-space:nowrap;}
+  .fhead .ftime{font-size:10.5px; color:var(--muted); font-variant-numeric:tabular-nums; flex:0 0 auto;}
+  .fhead .fkind{font-size:9.5px; padding:1px 6px; border-radius:999px; border:1px solid color-mix(in srgb, var(--pc, #64748B) 30%, var(--line)); color:var(--pt, var(--muted)); flex:0 0 auto;}
+  .fhead .fsay{
+    margin-left:auto; flex:0 0 auto; font-size:13px; line-height:1; padding:5px 8px; border-radius:999px;
+    border:1px solid var(--line); background:var(--panel); color:var(--ink-soft);
+  }
+  .fhead .fsay:active{transform:scale(.94);}
+  .ftext{font-size:13.5px; line-height:1.55; color:var(--ink); white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word;}
+  html[data-theme="night"] .ftext{color:#f3f4f6;}
+  .fitem.haein .ftext{color:var(--ink);}
+  .fempty{color:var(--muted); font-size:12.5px; text-align:center; padding:16px 8px; line-height:1.6;}
+
+  .note{
+    margin:2px 0 0; font-size:11.5px; color:var(--muted); line-height:1.6; text-align:center;
+    padding:0 4px;
+  }
+  details.tips{font-size:11.5px; color:var(--muted); line-height:1.6;}
+  details.tips summary{cursor:pointer; padding:2px 0; list-style:none;}
+  details.tips summary::-webkit-details-marker{display:none;}
+  details.tips summary::before{content:"▸ ";}
+  details.tips[open] summary::before{content:"▾ ";}
+
+  /* ---------- 하단 도크: 무전기 버튼 + 토글 ---------- */
+  #dock{
+    flex:0 0 auto; z-index:25;
+    padding:8px 12px calc(10px + env(safe-area-inset-bottom));
+    background:color-mix(in srgb, var(--panel) 90%, transparent);
+    backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    border-top:1px solid var(--line);
+  }
+  .dockin{width:100%; max-width:720px; margin:0 auto; display:flex; flex-direction:column; align-items:center; gap:7px;}
+  .turnrow{display:flex; align-items:center; justify-content:center; gap:6px; min-height:18px; max-width:100%;}
+  .turnrow #turnTxt{font-size:12px; color:var(--ink-soft); text-align:center; line-height:1.35;}
+  .turnrow.listening #turnTxt{color:#d3243a; font-weight:700;}
+  html[data-theme="night"] .turnrow.listening #turnTxt{color:#ff8f9b;}
+
+  #liveBox{
+    width:100%; max-width:640px; display:none; border-radius:16px; padding:8px 12px;
+    background:color-mix(in srgb, #ef4444 9%, var(--panel)); border:1.5px solid color-mix(in srgb, #ef4444 45%, var(--line));
+    max-height:92px; overflow-y:auto;
+  }
+  #liveBox.show{display:block;}
+  #liveFinal{font-size:13.5px; line-height:1.5; color:var(--ink); white-space:pre-wrap; overflow-wrap:anywhere;}
+  #liveInterim{font-size:13px; line-height:1.5; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; font-style:italic;}
+  #liveBox .lcap{font-size:10.5px; color:#d3243a; font-weight:700; margin-bottom:2px;}
+  html[data-theme="night"] #liveBox .lcap{color:#ff8f9b;}
+  #liveBox .lph{font-size:12.5px; color:var(--muted);}
+
+  #confirmBox, #typeBox{
+    width:100%; max-width:640px; display:none; flex-direction:column; gap:6px;
+    border-radius:16px; padding:8px; background:var(--panel); border:1.5px solid var(--line); box-shadow:var(--shadow);
+  }
+  #confirmBox.show, #typeBox.show{display:flex;}
+  #confirmBox textarea{
+    width:100%; min-height:52px; max-height:120px; resize:vertical; border-radius:12px; padding:8px 10px;
+    border:1.5px solid var(--line); background:var(--bg1); color:var(--ink); font-size:14px; line-height:1.5; outline:none;
+  }
+  #confirmBox textarea:focus, #typeBox input:focus{border-color:var(--lilac);}
+  #typeBox .trow{display:flex; gap:6px;}
+  #typeBox input{
+    flex:1 1 auto; min-width:0; height:42px; border-radius:12px; padding:0 12px;
+    border:1.5px solid var(--line); background:var(--bg1); color:var(--ink); font-size:14px; outline:none;
+  }
+  .cbtns{display:flex; gap:6px; justify-content:flex-end;}
+  .btn{
+    font-size:12.5px; font-weight:700; padding:8px 14px; border-radius:999px; border:1.5px solid var(--line);
+    background:var(--panel); color:var(--ink-soft); white-space:nowrap;
+  }
+  .btn:active{transform:scale(.96);}
+  .btn.go{background:linear-gradient(150deg,#ff8fb8,#eb4c89); border-color:transparent; color:#fff; box-shadow:0 8px 18px -12px rgba(235,76,137,.9);}
+  .btn:disabled{opacity:.5;}
+
+  .micwrap{position:relative; display:flex; flex-direction:column; align-items:center; gap:5px; padding-top:4px;}
+  .ptt{
+    position:relative; width:104px; height:104px; border-radius:50%; display:grid; place-items:center;
+    background:linear-gradient(150deg,#b794ff,#eb4c89); color:#fff; font-size:38px; line-height:1;
+    box-shadow:0 14px 30px -14px rgba(235,76,137,.9), inset 0 0 0 4px rgba(255,255,255,.30);
+    transition:transform .1s, background .2s, box-shadow .2s; touch-action:manipulation; user-select:none;
+  }
+  .ptt:active{transform:scale(.96);}
+  .ptt .ico{display:block; transform:translateY(-1px); pointer-events:none;}
+  .ptt.listening{
+    background:linear-gradient(150deg,var(--red1),var(--red2));
+    animation:redPulse 1.05s ease-in-out infinite;
+  }
+  .ptt.listening .ico{font-size:0;}
+  .ptt.listening .ico::before{content:"■"; font-size:30px; color:#fff;}
+  .ptt.listening::before, .ptt.listening::after{
+    content:""; position:absolute; inset:-4px; border-radius:50%;
+    border:3px solid rgba(255,90,90,.7); animation:ring 1.5s ease-out infinite; pointer-events:none;
+  }
+  .ptt.listening::after{animation-delay:.75s;}
+  @keyframes ring{
+    0%{transform:scale(.96); opacity:.95;}
+    100%{transform:scale(1.62); opacity:0;}
+  }
+  @keyframes redPulse{
+    0%,100%{box-shadow:0 0 0 5px rgba(239,68,68,.22), 0 0 24px 7px rgba(239,68,68,.62), 0 14px 30px -12px rgba(190,20,30,.9), inset 0 0 0 4px rgba(255,255,255,.30);}
+    50%{box-shadow:0 0 0 9px rgba(239,68,68,.28), 0 0 44px 15px rgba(239,68,68,.82), 0 14px 30px -12px rgba(190,20,30,.95), inset 0 0 0 4px rgba(255,255,255,.38);}
+  }
+  .ptt.unsupported{background:linear-gradient(150deg,#cbd5e1,#94a3b8); box-shadow:0 12px 24px -14px rgba(100,116,139,.8);}
+  .miclabel{font-family:"Jua"; font-size:13.5px; color:var(--ink-soft); min-height:17px;}
+  .miclabel.listening{color:#d3243a;}
+  html[data-theme="night"] .miclabel.listening{color:#ff8f9b;}
+  .miclabel small{font-family:"Pretendard",sans-serif; font-size:11px; color:var(--muted); font-weight:400;}
+
+  .togglerow{display:flex; gap:6px; width:100%; justify-content:center; flex-wrap:wrap;}
+  .tgl{
+    font-size:11.5px; font-weight:700; padding:7px 11px; border-radius:999px;
+    border:1.5px solid var(--line); background:var(--panel); color:var(--ink-soft); white-space:nowrap;
+    display:inline-flex; align-items:center; gap:4px;
+  }
+  .tgl b{font-weight:800;}
+  .tgl.on{border-color:var(--lilac); background:var(--lilac-soft); color:var(--lilac-deep);}
+  .tgl:active{transform:scale(.96);}
+  .togglerow2{display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap;}
+  .tgl2{
+    font-size:11px; padding:5px 10px; border-radius:999px; border:1.5px solid var(--line);
+    background:var(--chip); color:var(--chip-ink); white-space:nowrap;
+  }
+  .tgl2.on{border-color:var(--ok); color:var(--ok); background:color-mix(in srgb, var(--ok) 10%, var(--panel));}
+  .tgl2 b{font-weight:800;}
+  .thint{font-size:10.5px; color:var(--muted);}
+
+  /* ---------- PC(data-wide) ---------- */
+  @media (min-width:760px){
+    .memp .av{width:52px; height:52px; font-size:23px;}
+    .memp .mname{font-size:13px;}
+    .ptt{width:112px; height:112px; font-size:42px;}
+    header{padding-left:22px; padding-right:22px;}
+  }
+  @media (max-width: 420px){
+    header{gap:6px; padding-left:10px; padding-right:10px;}
+    .htxt h1{font-size:14.5px;}
+    .hic{font-size:19px;}
+    .htitle{gap:6px;}
+    .backlink{font-size:11px; padding:7px 8px;}
+    .icon-btn{width:34px; height:34px; font-size:15px;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .memp.speaking .av, .memp.waiting .av, .ptt.listening, .ptt.listening::before, .ptt.listening::after, .memp.speaking::after{animation:none;}
+  }
+</style>
+</head>
+<body>
+
+<!-- ======= 잠금 화면 ======= -->
+<div id="lock" class="lock">
+  <div class="lock-inner">
+    <div class="trio">
+      <div class="av lucifer">ㅇ</div>
+      <div class="av muse">ㅁ</div>
+      <div class="av paimon">😈</div>
+      <div class="av asta">🔮</div>
+      <div class="av oracle">⚙️</div>
+      <div class="av muse2">🎨</div>
+      <div class="av muse3">🌿</div>
+      <div class="av muse4">💧</div>
+    </div>
+    <h1>🎙️ Lilith Company 보이스</h1>
+    <div class="sub">도현 · 건우 · 동하 · 아스타 · 태오 · 나린 · 라온 · 리안<br />방 비밀번호를 넣으면 열려요</div>
+    <div class="pwbox">
+      <input type="password" id="lockPw" autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="방 비밀번호" />
+      <button class="go" id="lockGo" type="button">열기</button>
+    </div>
+    <div class="err" id="lockErr"></div>
+    <div class="hint">비밀번호는 웹 채팅방과 같아요 · 화면은 이 기기에만 기억돼요</div>
+  </div>
+</div>
+
+<!-- ======= 본 화면 ======= -->
+<div id="app">
+  <header>
+    <div class="htitle">
+      <span class="hic" aria-hidden="true">🎙️</span>
+      <div class="htxt">
+        <h1>Lilith Company 보이스</h1>
+        <div class="st"><span class="dot" id="connDot"></span><span id="connTxt">불러오는 중…</span></div>
+      </div>
+    </div>
+    <button class="icon-btn" id="btnTheme" type="button" title="라이트·나이트 바꾸기" aria-label="테마 바꾸기">🌙</button>
+    <a class="backlink" href="./index.html" title="웹 채팅방으로 돌아가기">채팅방으로 ›</a>
+  </header>
+
+  <main id="main">
+    <div class="wrap">
+
+      <section class="stage" id="stage" aria-label="Lilith Company 8인 — 누르면 말할 대상으로 정해요"></section>
+
+      <div class="targetline">
+        <span class="targetpill" id="targetNow">대상: <b>전체</b> · 아바타를 누르면 그 팀원만 불러요</span>
+        <button class="targetclear" id="targetClear" type="button" disabled>선택 해제</button>
+      </div>
+
+      <div class="feedcap">
+        <h2>최근 대화 · 자막</h2>
+        <span class="fcnt" id="feedCnt"></span>
+      </div>
+      <div id="feed" aria-live="polite"><div class="fempty">대화를 불러오는 중…</div></div>
+
+      <p class="note">말을 보내면 각 팀원 답장이 올라오는 대로 자동 음성으로 읽어 줘요 (실시간 즉시 대화는 아스타 로봇)</p>
+
+      <details class="tips">
+        <summary>이 브라우저에서 되는 것 · 안 되는 것</summary>
+        <div>· <b>받아쓰기</b>는 Web Speech API(<code>ko-KR</code>)를 써요. <b>안드로이드 크롬</b>이 가장 안정적이고, iOS 사파리는 받아쓰기·읽어주기가 끊기거나 아예 안 될 수 있어요. 그때는 <b>“⌨️ 글로 쓰기”</b>로 적어서 보내면 돼요.<br />· <b>읽어주기</b>는 <code>speechSynthesis</code>(<code>ko-KR</code>) — 기기에 한국어 목소리가 없으면 영어 목소리로 읽거나 안 들릴 수 있어요.<br />· <b>⚡ 아스타 실시간 응답</b>은 오라클 아스타(/voice/ask)가 켜져 있을 때만 돼요. 안 되면 잠시 뒤 채팅방 답장을 그대로 읽어 줘요.</div>
+      </details>
+
+    </div>
+  </main>
+
+  <div id="dock">
+    <div class="dockin">
+      <div class="turnrow" id="turnRow">
+        <span class="tdot dot" id="turnDot"></span>
+        <span id="turnTxt">마이크를 누르면 듣기 시작해요</span>
+      </div>
+
+      <div id="liveBox" aria-live="polite">
+        <div class="lcap">🎙️ 듣는 중… 다시 누르면 끝나요</div>
+        <div id="liveFinal"></div>
+        <div id="liveInterim"></div>
+        <div class="lph" id="livePh">말씀하세요…</div>
+      </div>
+
+      <div id="confirmBox">
+        <div class="lcap" style="font-size:11px; color:var(--muted); font-weight:700;">전송 전 확인 — 잘못 들린 곳을 고쳐 주세요</div>
+        <textarea id="confirmText" rows="2"></textarea>
+        <div class="cbtns">
+          <button class="btn" id="confirmCancel" type="button">취소</button>
+          <button class="btn go" id="confirmSend" type="button">보내기</button>
+        </div>
+      </div>
+
+      <div id="typeBox">
+        <div class="trow">
+          <input type="text" id="typeText" placeholder="여기에 말해 줘 (글로 보내기)" autocomplete="off" />
+          <button class="btn go" id="typeSend" type="button">보내기</button>
+        </div>
+      </div>
+
+      <div class="micwrap">
+        <button class="ptt" id="micBtn" type="button" aria-label="눌러서 말하기" aria-pressed="false">
+          <span class="ico" aria-hidden="true">🎙️</span>
+        </button>
+        <div class="miclabel" id="micLabel">눌러서 말하기</div>
+      </div>
+
+      <div class="togglerow">
+        <button class="tgl on" id="btnAutoRead" type="button" aria-pressed="true">🔊 자동 읽기 <b>ON</b></button>
+        <button class="tgl" id="btnReplay" type="button">🔁 다시 듣기</button>
+        <button class="tgl" id="btnType" type="button">⌨️ 글로 쓰기</button>
+      </div>
+      <div class="togglerow2">
+        <button class="tgl2 on" id="btnAutoSend" type="button" aria-pressed="true">자동 전송 <b>ON</b></button>
+        <span class="thint" id="autoSendHint">끄면 보내기 전에 고쳐요</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ============================================================
+   Lilith Company 보이스챗 (voice.html)
+   - index.html 과 같은 Firebase RTDB 경로(trioChat/messages)와 방 계정을 쓴다.
+   - RTDB 규칙: auth.uid === 'IvbcUJAEipTElwaA2SXSyJBHz842' (index.html 과 동일).
+   - 2026-12-31 확인: trioChat/voiceTurn 은 GET/PUT 모두 401 Permission denied
+     (규칙은 messages·training 만 열림) → voiceTurn 은 쓰지 않고 로컬 상태만 표시한다.
+   ============================================================ */
+
+/* ---------- config ---------- */
+const K = {
+  theme: 'trio.theme',
+  unlock: 'trio.unlock2',
+  auth: 'trio.auth',
+  autoRead: 'voice.autoRead',
+  autoSend: 'voice.autoSend'
+};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const $ = (s) => document.querySelector(s);
+
+/* index.html 과 같은 공개 웹 설정(비밀번호·토큰 아님 — 공개 저장소 index.html 에 이미 있는 값) */
+const FB = {
+  apiKey: 'AIzaSyAuntFmC020mSCdQKDxPAAemKmdaDsnetQ',
+  dbUrl: 'https://lilith-s-house-default-rtdb.asia-southeast1.firebasedatabase.app',
+  email: 'trio-room@lilith.house',
+  uid: 'IvbcUJAEipTElwaA2SXSyJBHz842'
+};
+const MSG_PATH = 'trioChat/messages';
+const VOICE_ASK = 'https://signal.seoungwan.kr/voice/ask';
+const PUSH_END = '"-zzzzzzzzzzzzzzzzzzzz"';
+const POLL_MS = 3500;
+const FEED_MAX = 10;
+
+/* ---------- 8인 (index.html 색·이모지 그대로 / 태오는 index.html oracle 슬레이트) ---------- */
+const MEMBERS = [
+  { key: 'lucifer', name: '도현',   av: 'ㅇ',  role: '경영팀 · 팀 반장',           rt: false },
+  { key: 'muse',    name: '건우',   av: 'ㅁ',  role: '기획팀',                     rt: false },
+  { key: 'paimon',  name: '동하',   av: '😈',  role: '총무팀',                     rt: false },
+  { key: 'asta',    name: '아스타', av: '🔮',  role: '정보팀 · 실시간 음성 ⚡',    rt: true  },
+  { key: 'oracle',  name: '태오',   av: '⚙️',  role: '전산팀 · 방 밖',             rt: false },
+  { key: 'muse2',   name: '나린',   av: '🎨',  role: '디자인팀',                   rt: false },
+  { key: 'muse3',   name: '라온',   av: '🌿',  role: '디자인팀',                   rt: false },
+  { key: 'muse4',   name: '리안',   av: '💧',  role: '디자인팀',                   rt: false }
+];
+const M_BY_NAME = {};
+MEMBERS.forEach((m) => { M_BY_NAME[m.name] = m; });
+const AI_NAMES = ['도현', '건우', '동하', '나린', '아스타', '라온', '리안'];
+
+/* ---------- 유틸 ---------- */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmtTime(ts) {
+  try {
+    const d = new Date(Number(ts) || 0);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  } catch (e) { return ''; }
+}
+/* 보낸이 이름 → 8인 중 한 명(옛 이름·직함 붙은 이름도 모은다) */
+function canonName(s) {
+  const t = String(s || '').replace(/\s+/g, '');
+  const low = t.toLowerCase();
+  if (!t) return '';
+  if (t === '해인' || t === '이해인' || low === 'haein') return '해인';
+  if (t.indexOf('도현') >= 0 || t.indexOf('루시퍼') >= 0 || low.indexOf('lucifer') >= 0) return '도현';
+  if (t.indexOf('건우') >= 0 || t.indexOf('메피') >= 0 || low.indexOf('mephi') >= 0) return '건우';
+  if (t.indexOf('동하') >= 0 || t.indexOf('파이몬') >= 0 || low.indexOf('paimon') >= 0) return '동하';
+  if (t.indexOf('아스타') >= 0 || t.indexOf('다민') >= 0 || low.indexOf('asta') >= 0) return '아스타';
+  if (t.indexOf('태오') >= 0 || t.indexOf('오라클') >= 0 || low.indexOf('oracle') >= 0) return '태오';
+  if (t.indexOf('라온') >= 0 || low.indexOf('raon') >= 0 || low.indexOf('muse3') >= 0) return '라온';
+  if (t.indexOf('리안') >= 0 || low.indexOf('rian') >= 0 || low.indexOf('muse4') >= 0) return '리안';
+  if (t.indexOf('나린') >= 0 || t.indexOf('뮤즈') >= 0 || t.indexOf('태스크') >= 0 || low.indexOf('muse2') >= 0) return '나린';
+  if (t.indexOf('해인') >= 0) return '해인';
+  return '';
+}
+/* TTS 로 읽을 문장 다듬기 — 마크다운/URL 은 소리 내어 읽지 않게 */
+function speechText(raw) {
+  let s = String(raw || '');
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1');
+  s = s.replace(/https?:\/\/\S+/g, '링크');
+  s = s.replace(/[*_`#>]/g, ' ');
+  s = s.replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, ' ').trim();
+  if (s.length > 500) s = s.slice(0, 500).trim() + ' …';
+  return s;
+}
+function isDummy(m) {
+  const sd = String(m.sender || '').toLowerCase();
+  const kd = String(m.kind || '').toLowerCase();
+  if (sd.indexOf('test') >= 0 || sd.indexOf('더미') >= 0 || sd.indexOf('dummy') >= 0) return true;
+  if (kd.indexOf('test') >= 0 || kd.indexOf('dummy') >= 0) return true;
+  if (!String(m.text || '').trim()) return true;
+  return false;
+}
+
+/* ---------- auth (index.html 과 같은 키·같은 Firebase 로그인) ---------- */
+let authState = {};
+try { authState = JSON.parse(store.get(K.auth, '{}')) || {}; } catch (e) { authState = {}; }
+function saveAuth(s) { authState = s || {}; store.set(K.auth, JSON.stringify(authState)); }
+
+async function idToken(force) {
+  const now = Date.now() / 1000;
+  if (!force && authState.idToken && Number(authState.exp || 0) > now) return authState.idToken;
+  if (authState.refreshToken) {
+    try {
+      const r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(FB.apiKey), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(authState.refreshToken)
+      });
+      const d = await r.json().catch(() => null);
+      if (d && d.id_token) {
+        saveAuth({ idToken: d.id_token, refreshToken: d.refresh_token || authState.refreshToken, uid: d.user_id || authState.uid || '', exp: now + 50 * 60 });
+        return d.id_token;
+      }
+    } catch (e) { /* 아래에서 login_required */ }
+  }
+  throw new Error('login_required');
+}
+
+async function directSignIn(password) {
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(FB.apiKey), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: FB.email, password: password, returnSecureToken: true })
+  });
+  const d = await r.json().catch(() => null);
+  if (!d || !d.idToken) throw new Error((d && d.error && d.error.message) || ('http ' + r.status));
+  if (d.localId && d.localId !== FB.uid) throw new Error('wrong_room_account');
+  saveAuth({ idToken: d.idToken, refreshToken: d.refreshToken || '', uid: d.localId || '', exp: Date.now() / 1000 + 50 * 60 });
+  return d.localId || '';
+}
+
+async function fbCall(path, method, body, query) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const tok = await idToken(attempt > 0);
+    const u = new URL(FB.dbUrl + '/' + path + '.json');
+    u.searchParams.set('auth', tok);
+    if (query) Object.keys(query).forEach((k) => u.searchParams.set(k, query[k]));
+    const headers = {};
+    let payload;
+    if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
+    let r;
+    try { r = await fetch(u.toString(), { method: method, headers: headers, body: payload, cache: 'no-store' }); }
+    catch (e) { throw new Error('network: ' + (e && e.message ? e.message : e)); }
+    if (r.status === 401) { lastErr = new Error('unauthorized'); continue; }
+    if (!r.ok) {
+      let txt = '';
+      try { txt = await r.text(); } catch (e) {}
+      throw new Error('http ' + r.status + (txt ? ' ' + txt.slice(0, 120) : ''));
+    }
+    let json = null;
+    try { json = await r.json(); } catch (e) { json = null; }
+    return { status: r.status, json: json };
+  }
+  throw lastErr || new Error('unauthorized');
+}
+
+/* ---------- 잠금 화면 ---------- */
+let locking = false;
+let appStarted = false;
+function lockFail(msg) {
+  $('#lockErr').textContent = msg;
+  const el = $('.lock-inner');
+  if (el) { el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 420); }
+  const pw = $('#lockPw'); if (pw) { pw.value = ''; pw.focus(); }
+}
+async function tryLogin() {
+  if (locking) return;
+  const pw = ($('#lockPw').value || '').trim();
+  if (!pw) { lockFail('비밀번호를 넣어 줘'); return; }
+  locking = true;
+  const btn = $('#lockGo'); btn.disabled = true;
+  $('#lockErr').textContent = '';
+  try {
+    await directSignIn(pw);
+    store.set(K.unlock, '1');
+    $('#lockPw').value = '';
+    unlockApp();
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (/INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND|INVALID_PASSWORD/.test(m)) lockFail('비밀번호가 맞지 않아요');
+    else if (/TOO_MANY_ATTEMPTS/.test(m)) lockFail('시도가 너무 많아 · 조금 뒤에 다시');
+    else if (/network|Failed to fetch/i.test(m)) lockFail('인터넷이 잠깐 끊겼어 · 다시 해 줘');
+    else if (/wrong_room_account/.test(m)) lockFail('이 페이지의 방 계정이 아니야');
+    else lockFail('열지 못했어 · 잠시 뒤 다시');
+  } finally {
+    locking = false; btn.disabled = false;
+  }
+}
+function showLock(msg) {
+  stopPolling();
+  $('#app').classList.remove('show');
+  $('#lock').style.display = 'flex';
+  if (msg) $('#lockErr').textContent = msg;
+}
+function reLock(msg) {
+  store.set(K.unlock, '0');
+  saveAuth({});
+  appStarted = false;
+  resetSession();
+  showLock(msg || '다시 열어 줘');
+}
+function unlockApp() {
+  $('#lock').style.display = 'none';
+  $('#app').classList.add('show');
+  $('#lockErr').textContent = '';
+  startApp();
+}
+
+/* ---------- 상태 ---------- */
+const msgs = new Map();       // key -> {key, sender, name, kind, text, ts}
+let seenKeys = new Set();     // 이미 본 키(처음 로드는 읽지 않음)
+let openTs = 0;               // 방을 연 시각 — 이 뒤에 올라온 AI 글만 읽는다
+let lastHead = '';
+let pollTimer = null;
+let polling = false;
+let firstLoaded = false;
+let target = '';              // 멘션 대상 이름 ('' = 전체)
+let listening = false;
+let sending = false;
+const voiceHandled = new Set();   // 이미 음성으로 처리한 키(/voice/ask key 포함)
+const audioCache = new Map();     // key -> {b64, mime}
+let voiceAskCooldownUntil = 0;    // 실패 뒤 잠시 재시도 쉼
+
+/* ---------- 무대(8인 아바타) ---------- */
+function renderStage() {
+  const st = $('#stage');
+  st.innerHTML = MEMBERS.map((m) => (
+    '<button type="button" class="memp m-' + m.key + (target === m.name ? ' sel' : '') + '" data-name="' + m.name + '" ' +
+    'title="' + esc(m.name + ' · ' + m.role + ' — 누르면 @' + m.name + ' 멘션 대상으로 정해요') + '" aria-pressed="' + (target === m.name ? 'true' : 'false') + '">' +
+      '<span class="selmark" aria-hidden="true">✓</span>' +
+      '<span class="av ' + m.key + '">' + m.av + '</span>' +
+      '<span class="mname">' + m.name + (m.rt ? '<span class="rt" title="실시간 음성 응답 (오라클 아스타)">⚡</span>' : '') + '</span>' +
+    '</button>'
+  )).join('');
+  renderTargetLine();
+}
+function renderTargetLine() {
+  const pill = $('#targetNow');
+  const clear = $('#targetClear');
+  if (target && M_BY_NAME[target]) {
+    const m = M_BY_NAME[target];
+    pill.className = 'targetpill on m-' + m.key;
+    pill.innerHTML = '대상: <b>@' + esc(m.name) + '</b>' + (m.rt ? ' · <b>⚡ 실시간 음성</b>' : '') + ' 에게 말해요';
+    clear.disabled = false;
+  } else {
+    pill.className = 'targetpill';
+    pill.innerHTML = '대상: <b>전체</b> · 아바타를 누르면 그 팀원만 불러요';
+    clear.disabled = true;
+  }
+}
+function setTarget(name) {
+  target = (target === name) ? '' : (name || '');
+  document.querySelectorAll('.memp').forEach((el) => {
+    const on = el.getAttribute('data-name') === target;
+    el.classList.toggle('sel', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  renderTargetLine();
+}
+function setSpeaking(name, on) {
+  if (!name) return;
+  const el = document.querySelector('.memp[data-name="' + name + '"]');
+  if (el) el.classList.toggle('speaking', !!on);
+}
+function setWaiting(name, on) {
+  if (!name) return;
+  const el = document.querySelector('.memp[data-name="' + name + '"]');
+  if (el) el.classList.toggle('waiting', !!on);
+}
+
+/* ---------- 피드(최근 10개 자막) ---------- */
+function sortedMessages() {
+  return Array.from(msgs.values()).sort((a, b) => (a.ts - b.ts) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+let feedStick = false;
+function renderFeed(scroll) {
+  const list = sortedMessages().slice(-FEED_MAX);
+  const feed = $('#feed');
+  const cnt = $('#feedCnt');
+  if (cnt) cnt.textContent = list.length ? ('최근 ' + list.length + '개') : '';
+  if (!list.length) {
+    feed.innerHTML = '<div class="fempty">아직 보여 줄 대화가 없어요.<br />아래 마이크를 누르고 말해 봐요!</div>';
+    return;
+  }
+  feed.innerHTML = list.map((m) => {
+    const mem = M_BY_NAME[m.name];
+    const cls = mem ? ('m-' + mem.key) : (m.name === '해인' ? 'haein' : 'm-oracle');
+    const av = mem ? ('<span class="fav av ' + mem.key + '">' + mem.av + '</span>')
+                   : (m.name === '해인' ? '<span class="fav haein">ㅎ</span>' : '<span class="fav av oracle">?</span>');
+    const label = mem ? mem.name : (m.name === '해인' ? '해인' : (m.sender || '알 수 없음'));
+    const reading = (tts.currentKey && tts.currentKey === m.key) ? ' reading' : '';
+    const own = m.name === '해인';
+    return '<div class="fitem ' + cls + reading + '" data-key="' + esc(m.key) + '">' +
+      '<div class="fhead">' + av + '<b>' + esc(label) + '</b>' +
+      '<span class="ftime">' + esc(fmtTime(m.ts)) + '</span>' +
+      (m.kind && m.kind !== '수다' && m.kind !== 'text' ? '<span class="fkind">' + esc(m.kind) + '</span>' : '') +
+      (own ? '' : '<button class="fsay" type="button" data-say="' + esc(m.key) + '" title="이 답장 다시 듣기" aria-label="이 답장 다시 듣기">🔊</button>') +
+      '</div><div class="ftext">' + esc(m.text) + '</div></div>';
+  }).join('');
+  if (scroll) { const main = $('#main'); if (main) main.scrollTop = main.scrollHeight; }
+}
+function markReading(key) {
+  document.querySelectorAll('.fitem').forEach((el) => el.classList.toggle('reading', !!key && el.getAttribute('data-key') === key));
+}
+
+/* ---------- TTS (speechSynthesis + /voice/ask 오디오) ---------- */
+const tts = { queue: [], speaking: false, currentKey: null, timer: null, audio: null, curName: '' };
+let autoReadOn = store.get(K.autoRead, '1') !== '0';
+let autoSendOn = store.get(K.autoSend, '1') !== '0';
+let voices = [];
+
+function loadVoices() {
+  if (!('speechSynthesis' in window)) return;
+  try { voices = window.speechSynthesis.getVoices() || []; } catch (e) { voices = []; }
+}
+if ('speechSynthesis' in window) {
+  loadVoices();
+  try { window.speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
+}
+function pickKoVoice() {
+  if (!voices.length) loadVoices();
+  return voices.find((v) => /^ko([-_]KR)?$/i.test(v.lang) && v.localService) ||
+         voices.find((v) => /^ko/i.test(v.lang)) || null;
+}
+
+function ttsFinish() {
+  if (tts.timer) { clearTimeout(tts.timer); tts.timer = null; }
+  if (tts.audio) { try { tts.audio.pause(); } catch (e) {} tts.audio = null; }
+  const nm = tts.curName;
+  tts.speaking = false; tts.currentKey = null; tts.curName = '';
+  if (nm) setSpeaking(nm, false);
+  markReading(null);
+  setTimeout(pumpTts, 300);
+}
+function pumpTts() {
+  if (tts.speaking) return;
+  let nxt = null;
+  while (tts.queue.length) {
+    const it = tts.queue.shift();
+    if (!autoReadOn && !it.force) continue;
+    nxt = it; break;
+  }
+  if (!nxt) return;
+  tts.speaking = true; tts.currentKey = nxt.key || null; tts.curName = nxt.name || '';
+  setSpeaking(nxt.name, true);
+  markReading(nxt.key || null);
+
+  if (nxt.audioB64) {
+    try {
+      const a = new Audio('data:' + (nxt.audioMime || 'audio/mpeg') + ';base64,' + nxt.audioB64);
+      tts.audio = a;
+      a.onended = ttsFinish;
+      a.onerror = ttsFinish;
+      const est = Math.min(180000, Math.max(6000, nxt.audioB64.length * 0.09)) + 8000;
+      tts.timer = setTimeout(ttsFinish, est);
+      a.play().catch(() => ttsFinish());
+      return;
+    } catch (e) { ttsFinish(); return; }
+  }
+  if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+    const u = new SpeechSynthesisUtterance(nxt.text || '');
+    u.lang = 'ko-KR';
+    u.rate = 1; u.pitch = 1;
+    const v = pickKoVoice();
+    if (v) u.voice = v;
+    u.onend = ttsFinish;
+    u.onerror = ttsFinish;
+    const est = Math.min(180000, Math.max(5000, String(nxt.text || '').length * 110)) + 8000;
+    tts.timer = setTimeout(ttsFinish, est);
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    } catch (e) { ttsFinish(); }
+    return;
+  }
+  // 이 브라우저는 읽어주기를 지원하지 않음
+  ttsFinish();
+}
+function enqueueTts(item) {
+  if (!autoReadOn && !item.force) return;
+  tts.queue.push(item);
+  pumpTts();
+}
+function stopTtsAll() {
+  tts.queue.length = 0;
+  if (tts.timer) { clearTimeout(tts.timer); tts.timer = null; }
+  if (tts.audio) { try { tts.audio.pause(); } catch (e) {} tts.audio = null; }
+  try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
+  const nm = tts.curName;
+  tts.speaking = false; tts.currentKey = null; tts.curName = '';
+  if (nm) setSpeaking(nm, false);
+  markReading(null);
+}
+function replayItem(key) {
+  const m = msgs.get(key);
+  if (!m) return;
+  const name = m.name || '아스타';
+  const c = audioCache.get(key);
+  if (c) enqueueTts({ key: key, name: name, text: speechText(m.text), audioB64: c.b64, audioMime: c.mime, force: true });
+  else enqueueTts({ key: key, name: name, text: speechText(m.text), force: true });
+}
+function replayLastAi() {
+  const list = sortedMessages().filter((m) => m.name !== '해인' && !isDummy(m));
+  if (!list.length) { setTurn('아직 다시 들을 답장이 없어요', 'warn'); return; }
+  replayItem(list[list.length - 1].key);
+}
+
+/* ---------- Firebase 읽기/쓰기 (index.html 직접 모드와 같은 규약) ---------- */
+function normMsg(k, v) {
+  if (!v || typeof v !== 'object') return null;
+  const sender = String(v.sender || '');
+  if (!sender) return null;
+  const name = canonName(sender);
+  return {
+    key: k,
+    sender: sender,
+    name: name || sender,
+    kind: String(v.kind || '수다'),
+    text: String(v.text || ''),
+    ts: Number(v.ts || 0) || 0
+  };
+}
+async function loadRecent(limit) {
+  const res = await fbCall(MSG_PATH, 'GET', undefined, { orderBy: '"$key"', endAt: PUSH_END, limitToLast: String(limit) });
+  const raw = (res && res.json) || {};
+  const out = [];
+  if (raw && typeof raw === 'object') {
+    Object.keys(raw).forEach((k) => { const it = normMsg(k, raw[k]); if (it) out.push(it); });
+  }
+  out.sort((a, b) => (a.ts - b.ts) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return out;
+}
+function mergeInto(items, initial) {
+  let changed = false;
+  let toRead = [];
+  items.forEach((it) => {
+    const had = msgs.has(it.key);
+    if (!had) { msgs.set(it.key, it); changed = true; }
+    else {
+      const old = msgs.get(it.key);
+      if (old.text !== it.text || old.ts !== it.ts || old.kind !== it.kind) { msgs.set(it.key, it); changed = true; }
+    }
+    if (!seenKeys.has(it.key)) {
+      seenKeys.add(it.key);
+      if (!initial && it.ts >= openTs - 1500 && it.name !== '해인' && !isDummy(it) && !voiceHandled.has(it.key)) {
+        toRead.push(it);
+      }
+    }
+  });
+  if (changed) renderFeed(feedStick);
+  toRead.forEach((it) => enqueueTts({ key: it.key, name: it.name, text: speechText(it.text) }));
+  return changed;
+}
+async function initialLoad() {
+  openTs = Date.now();          // 방을 연 시각 — 이 뒤에 올라오는 AI 글만 읽는다
+  const items = await loadRecent(20);
+  items.forEach((it) => {
+    msgs.set(it.key, it);
+    seenKeys.add(it.key);
+  });
+  lastHead = items.length ? items[items.length - 1].key : '';
+  firstLoaded = true;
+  renderFeed();
+}
+async function pollOnce() {
+  if (polling || !firstLoaded) return;
+  if (document.hidden) return;
+  polling = true;
+  try {
+    const res = await fbCall(MSG_PATH, 'GET', undefined, { orderBy: '"$key"', endAt: PUSH_END, limitToLast: '1' });
+    const raw = (res && res.json) || {};
+    const head = Object.keys(raw)[0] || '';
+    if (head && head !== lastHead) {
+      const items = await loadRecent(20);
+      lastHead = head;
+      mergeInto(items, false);
+    }
+    setConn(true);
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (m === 'login_required' || m === 'unauthorized') {
+      reLock('다시 열어 줘 · 로그인이 풀렸어요');
+      return;
+    }
+    setConn(false, '연결이 잠깐 흔들림');
+  } finally {
+    polling = false;
+  }
+}
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(pollOnce, POLL_MS);
+}
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+function setConn(ok, msg) {
+  const d = $('#connDot'); const t = $('#connTxt');
+  if (d) d.className = 'dot ' + (ok ? 'ok' : 'warn');
+  if (t) t.textContent = ok ? (msg || 'Firebase 연결됨 · 새 답장 기다리는 중') : (msg || '연결 다시 시도 중…');
+}
+
+/* 클라이언트 push ID (index.html newClientKey 와 같은 규칙 — '-' 로 시작하는 20자) */
+const PUSH_CHARS = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+let lastPushTime = 0;
+let lastPushRand = [];
+function newClientKey(now) {
+  let t = Math.floor(Number(now || Date.now()));
+  if (!isFinite(t) || t < 0) t = Date.now();
+  const dup = (t === lastPushTime);
+  lastPushTime = t;
+  let n = t;
+  const timeChars = new Array(8);
+  for (let i = 7; i >= 0; i--) { timeChars[i] = PUSH_CHARS.charAt(n % 64); n = Math.floor(n / 64); }
+  if (!dup || !lastPushRand.length) {
+    lastPushRand = [];
+    for (let i = 0; i < 12; i++) lastPushRand[i] = Math.floor(Math.random() * 64);
+  } else {
+    let i = 11;
+    for (; i >= 0 && lastPushRand[i] === 63; i--) lastPushRand[i] = 0;
+    if (i >= 0) lastPushRand[i]++;
+    else for (let j = 0; j < 12; j++) lastPushRand[j] = Math.floor(Math.random() * 64);
+  }
+  let id = timeChars.join('');
+  for (let i = 0; i < 12; i++) id += PUSH_CHARS.charAt(lastPushRand[i]);
+  return id;
+}
+
+async function pushMessage(text) {
+  const key = newClientKey();
+  const ts = Date.now();
+  const reads = {};
+  AI_NAMES.forEach((n) => { reads[n] = false; });
+  const obj = { sender: '해인', text: text, kind: 'text', ts: ts, reads: reads };
+  // 방금 보낸 건 '이미 본 것'으로 — 내 글은 읽지 않는다
+  msgs.set(key, { key: key, sender: '해인', name: '해인', kind: 'text', text: text, ts: ts });
+  seenKeys.add(key);
+  feedStick = true;
+  renderFeed(true);
+  try {
+    await fbCall(MSG_PATH + '/' + key, 'PUT', obj);
+    if (key > lastHead) lastHead = key;
+    return key;
+  } catch (e) {
+    msgs.delete(key);
+    renderFeed(true);
+    throw e;
+  }
+}
+
+/* ---------- ⚡ 오라클 아스타 실시간 음성 응답 (/voice/ask) ---------- */
+function wantsRealtime(text) {
+  return target === '아스타' || /아스타|다민/.test(String(text || ''));
+}
+async function askRealtime(text, replyToKey) {
+  if (Date.now() < voiceAskCooldownUntil) { return; }   // 최근 실패 → 잠시 조용히 폴링 폴백
+  setWaiting('아스타', true);
+  setTurn('⚡ 아스타가 바로 대답을 준비 중…', 'warn');
+  try {
+    const tok = await idToken();
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const tid = ctl ? setTimeout(() => ctl.abort(), 30000) : null;
+    const r = await fetch(VOICE_ASK, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+      body: JSON.stringify({ text: text, sender: '해인', reply_to: replyToKey || null, want_audio: true }),
+      signal: ctl ? ctl.signal : undefined
+    });
+    if (tid) clearTimeout(tid);
+    if (!r.ok) throw new Error('http ' + r.status);
+    const j = await r.json();
+    if (!j || !j.ok) throw new Error('bad_response');
+    voiceAskCooldownUntil = 0;
+    const who = canonName(j.who || '아스타') || '아스타';
+    const rk = j.key || null;
+    if (rk) seenKeys.add(rk);
+    if (j.reply) {
+      const key = rk || newClientKey();
+      if (!msgs.has(key)) {
+        msgs.set(key, { key: key, sender: j.who || '아스타', name: who, kind: '답변', text: String(j.reply), ts: Date.now() });
+        renderFeed(true);
+      }
+      if (rk) seenKeys.add(rk);
+      voiceHandled.add(key);       // 폴링이 같은 답장을 speechSynthesis 로 또 읽지 않게
+      if (j.audio_b64) {
+        audioCache.set(key, { b64: j.audio_b64, mime: j.audio_mime || 'audio/mpeg' });
+        enqueueTts({ key: key, name: who, text: speechText(j.reply), audioB64: j.audio_b64, audioMime: j.audio_mime || 'audio/mpeg', force: true });
+      } else {
+        enqueueTts({ key: key, name: who, text: speechText(j.reply), force: true });
+      }
+      setTurn('⚡ 아스타 실시간 답장 도착!', 'ok');
+    }
+  } catch (e) {
+    // 백엔드가 아직 없거나(405) CORS 가 막혀도 조용히 폴링+TTS 로 넘어간다
+    voiceAskCooldownUntil = Date.now() + 45000;
+    setTurn('실시간 응답은 아직 없음 · 채팅 답장 오면 읽어 줄게요', 'warn');
+  } finally {
+    setWaiting('아스타', false);
+  }
+}
+
+/* ---------- 보내기 ---------- */
+async function sendText(raw) {
+  if (sending) return;
+  let text = String(raw || '').trim();
+  if (!text) return;
+  if (target) {
+    const pre = '@' + target;
+    if (text.indexOf(pre) !== 0 && !/^@\S+/.test(text)) text = pre + ' ' + text;
+  }
+  sending = true;
+  setBusy(true);
+  setTurn('보내는 중…', 'warn');
+  try {
+    // 첫 사용자 동작에서 speechSynthesis 잠금을 풀어 둔다
+    try { if ('speechSynthesis' in window) loadVoices(); } catch (e) {}
+    const key = await pushMessage(text);
+    setTurn('보냈어요 · 답장이 오면 여기서 읽어 줘요', 'ok');
+    if (wantsRealtime(text)) askRealtime(text, key);   // 병렬 — 전송은 이미 끝남
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (m === 'login_required' || m === 'unauthorized') { reLock('다시 열어 줘 · 로그인이 풀렸어요'); return; }
+    setTurn('전송 실패 · 다시 눌러서 말해 줘', 'red');
+    // 잃어버리지 않게 확인창에 남겨 둔다
+    openConfirm(text);
+  } finally {
+    sending = false;
+    setBusy(false);
+  }
+}
+function setBusy(b) {
+  const btn = $('#micBtn');
+  if (btn) btn.style.opacity = b ? '.7' : '';
+}
+
+/* ---------- 받아쓰기 (Web Speech API) ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+let recFinal = '';
+let recInterim = '';
+let recErr = '';
+let silenceTimer = null;
+let maxTimer = null;
+
+function setTurn(msg, tone) {
+  const t = $('#turnTxt'); const d = $('#turnDot');
+  if (t) t.textContent = msg;
+  if (d) d.className = 'tdot dot ' + (tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : tone === 'red' ? 'red' : '');
+}
+function setListeningUI(on) {
+  listening = !!on;
+  const btn = $('#micBtn'); const lab = $('#micLabel'); const row = $('#turnRow'); const box = $('#liveBox');
+  if (btn) { btn.classList.toggle('listening', on); btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  if (lab) { lab.classList.toggle('listening', on); lab.textContent = on ? '듣는 중… 다시 누르면 끝' : '눌러서 말하기'; }
+  if (row) row.classList.toggle('listening', on);
+  if (box) box.classList.toggle('show', on);
+  if (on) {
+    $('#liveFinal').textContent = ''; $('#liveInterim').textContent = '';
+    const ph = $('#livePh'); if (ph) ph.style.display = '';
+    setTurn('듣는 중… 말을 마치면 자동으로 끝나요', 'red');
+  }
+}
+function updateLive() {
+  const f = $('#liveFinal'); const i = $('#liveInterim'); const ph = $('#livePh');
+  if (f) f.textContent = recFinal;
+  if (i) i.textContent = recInterim;
+  if (ph) ph.style.display = (recFinal || recInterim) ? 'none' : '';
+}
+function clearRecTimers() {
+  if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+  if (maxTimer) { clearTimeout(maxTimer); maxTimer = null; }
+}
+function armSilence() {
+  if (silenceTimer) clearTimeout(silenceTimer);
+  silenceTimer = setTimeout(() => {
+    // 말이 끝난 것 같으면 정지 → onend → 전송
+    if (listening && rec) { try { rec.stop(); } catch (e) {} }
+  }, 4500);
+}
+function startListening() {
+  if (!SR) {
+    setTurn('이 브라우저는 받아쓰기가 안 돼요 · 글로 써서 보내!', 'warn');
+    openTypeBox(true);
+    return;
+  }
+  if (listening) { stopListening(); return; }
+  recFinal = ''; recInterim = ''; recErr = '';
+  try {
+    rec = new SR();
+    rec.lang = 'ko-KR';
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.onstart = () => {
+      setListeningUI(true);
+      updateLive();
+      armSilence();
+      maxTimer = setTimeout(() => { if (listening && rec) { try { rec.stop(); } catch (e) {} } }, 60000);
+    };
+    rec.onresult = (e) => {
+      let fin = ''; let intr = '';
+      for (let i = 0; i < e.results.length; i++) {
+        const rs = e.results[i];
+        const txt = (rs[0] && rs[0].transcript) || '';
+        if (rs.isFinal) fin += txt; else intr += txt;
+      }
+      recFinal = fin; recInterim = intr;
+      updateLive();
+      armSilence();
+    };
+    rec.onerror = (e) => {
+      recErr = (e && e.error) || 'error';
+    };
+    rec.onend = () => {
+      clearRecTimers();
+      const wasOn = listening;
+      setListeningUI(false);
+      if (!wasOn) return;
+      rec = null;
+      const text = (recFinal + ' ' + recInterim).replace(/\s+/g, ' ').trim();
+      if (recErr === 'not-allowed' || recErr === 'service-not-allowed') {
+        setTurn('마이크 권한이 없어요 · 주소창의 마이크를 허용하거나 글로 써 주세요', 'red');
+        openTypeBox(true);
+        return;
+      }
+      if (recErr === 'network') {
+        setTurn('받아쓰기 연결이 안 돼요 · 글로 써서 보내 주세요', 'warn');
+        if (text) routeRecognized(text); else openTypeBox(true);
+        return;
+      }
+      if (!text) {
+        setTurn(recErr === 'no-speech' ? '아무 말도 안 들렸어요 · 다시 눌러 줘' : '잘 안 들렸어요 · 다시 눌러 줘', 'warn');
+        return;
+      }
+      routeRecognized(text);
+    };
+    setListeningUI(true);   // 낙관적 표시 (onstart 는 조금 늦게 온다)
+    rec.start();
+  } catch (e) {
+    setListeningUI(false);
+    setTurn('마이크를 못 켰어요 · 글로 써서 보내 주세요', 'warn');
+    openTypeBox(true);
+  }
+}
+function stopListening() {
+  clearRecTimers();
+  if (rec) { try { rec.stop(); } catch (e) { try { rec.abort(); } catch (e2) {} } }
+  else setListeningUI(false);
+}
+function routeRecognized(text) {
+  // 자동 전송 ON → 바로 전송 / OFF → 확인창에서 고치고 보내기
+  if (autoSendOn) { sendText(text); return; }
+  openConfirm(text);
+}
+
+/* ---------- 확인창 · 글 입력 폴백 ---------- */
+function openConfirm(text) {
+  const box = $('#confirmBox');
+  const ta = $('#confirmText');
+  if (!box || !ta) return;
+  ta.value = text;
+  box.classList.add('show');
+  setTurn('전송 전 확인 — 고친 뒤 “보내기”를 눌러 줘', 'warn');
+  setTimeout(() => { try { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} }, 30);
+}
+function closeConfirm() {
+  const box = $('#confirmBox');
+  if (box) box.classList.remove('show');
+}
+function openTypeBox(force) {
+  const box = $('#typeBox');
+  if (!box) return;
+  const show = force === true ? true : !box.classList.contains('show');
+  box.classList.toggle('show', show);
+  if (show) setTimeout(() => { const el = $('#typeText'); if (el) el.focus(); }, 30);
+}
+function sendFromType() {
+  const el = $('#typeText');
+  if (!el) return;
+  const text = (el.value || '').trim();
+  if (!text) return;
+  el.value = '';
+  sendText(text);
+}
+
+/* ---------- 테마 ---------- */
+function applyTheme() {
+  const saved = store.get(K.theme, '');
+  let t = saved;
+  if (!t) t = (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'night' : 'light';
+  document.documentElement.setAttribute('data-theme', t);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t === 'night' ? '#16171a' : '#f6f7f9');
+  const btn = $('#btnTheme');
+  if (btn) { btn.textContent = t === 'night' ? '☀️' : '🌙'; btn.title = t === 'night' ? '라이트로 바꾸기' : '나이트로 바꾸기'; }
+}
+
+/* ---------- 토글 표시 ---------- */
+function paintToggles() {
+  const ar = $('#btnAutoRead');
+  if (ar) { ar.classList.toggle('on', autoReadOn); ar.setAttribute('aria-pressed', autoReadOn ? 'true' : 'false'); ar.innerHTML = '🔊 자동 읽기 <b>' + (autoReadOn ? 'ON' : 'OFF') + '</b>'; }
+  const as = $('#btnAutoSend');
+  if (as) { as.classList.toggle('on', autoSendOn); as.setAttribute('aria-pressed', autoSendOn ? 'true' : 'false'); as.innerHTML = autoSendOn ? '자동 전송 <b>ON</b>' : '전송 전 <b>확인</b>'; }
+  const h = $('#autoSendHint');
+  if (h) h.textContent = autoSendOn ? '끄면 보내기 전에 고쳐요' : '지금은 보내기 전에 한 번 물어봐요';
+}
+
+/* ---------- 이벤트 연결 ---------- */
+let eventsBound = false;
+function bindEvents() {
+  if (eventsBound) return;
+  eventsBound = true;
+
+  $('#stage').addEventListener('click', (e) => {
+    const b = e.target.closest('.memp');
+    if (!b) return;
+    setTarget(b.getAttribute('data-name') || '');
+  });
+  $('#targetClear').addEventListener('click', () => { if (target) setTarget(target); });
+
+  $('#feed').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-say]');
+    if (!b) return;
+    replayItem(b.getAttribute('data-say'));
+  });
+
+  $('#micBtn').addEventListener('click', () => {
+    if (sending) return;
+    startListening();
+  });
+
+  $('#btnAutoRead').addEventListener('click', () => {
+    autoReadOn = !autoReadOn;
+    store.set(K.autoRead, autoReadOn ? '1' : '0');
+    paintToggles();
+    try { if ('speechSynthesis' in window) loadVoices(); } catch (e) {}
+    if (!autoReadOn) { stopTtsAll(); setTurn('자동 읽기 OFF · 필요할 때 🔊 다시 듣기', ''); }
+    else setTurn('자동 읽기 ON · 새 답장부터 읽어 줘요', 'ok');
+  });
+  $('#btnReplay').addEventListener('click', replayLastAi);
+  $('#btnType').addEventListener('click', () => openTypeBox());
+
+  $('#btnAutoSend').addEventListener('click', () => {
+    autoSendOn = !autoSendOn;
+    store.set(K.autoSend, autoSendOn ? '1' : '0');
+    paintToggles();
+    setTurn(autoSendOn ? '자동 전송 ON · 말을 마치면 바로 보내요' : '전송 전 확인 · 말을 마치면 고친 뒤 보내요', '');
+  });
+
+  $('#confirmSend').addEventListener('click', () => {
+    const v = ($('#confirmText').value || '').trim();
+    if (!v) return;
+    closeConfirm();
+    if (target) {
+      const pre = '@' + target;
+      sendText(v.indexOf(pre) === 0 ? v : pre + ' ' + v);
+    } else sendText(v);
+  });
+  $('#confirmCancel').addEventListener('click', () => { closeConfirm(); setTurn('취소했어요 · 다시 말해 줘', ''); });
+  $('#typeSend').addEventListener('click', sendFromType);
+  $('#typeText').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendFromType(); } });
+
+  $('#btnTheme').addEventListener('click', () => {
+    const now = document.documentElement.getAttribute('data-theme');
+    const next = now === 'night' ? 'light' : 'night';
+    store.set(K.theme, next);
+    applyTheme();
+  });
+
+  const mainEl = $('#main');
+  if (mainEl) mainEl.addEventListener('scroll', () => {
+    feedStick = (mainEl.scrollHeight - mainEl.scrollTop - mainEl.clientHeight) < 90;
+  }, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollOnce(); });
+  window.addEventListener('pagehide', () => { stopPolling(); });
+  window.addEventListener('pageshow', () => { if (firstLoaded) { startPolling(); pollOnce(); } });
+}
+
+/* ---------- 세션 ---------- */
+function resetSession() {
+  msgs.clear(); seenKeys = new Set(); voiceHandled.clear(); audioCache.clear();
+  lastHead = ''; firstLoaded = false; openTs = 0; polling = false;
+  stopTtsAll();
+  closeConfirm();
+  setListeningUI(false);
+  try { if (rec) { rec.abort(); rec = null; } } catch (e) {}
+  renderFeed();
+}
+async function startApp() {
+  bindEvents();
+  applyTheme();
+  paintToggles();
+  renderStage();
+  if (appStarted) return;
+  appStarted = true;
+  setConn(true, '불러오는 중…');
+  try {
+    await initialLoad();
+    setConn(true, 'Firebase 연결됨 · 새 답장 기다리는 중');
+    setTurn('준비됐어요 · 마이크를 누르고 말해 봐요', '');
+    startPolling();
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (m === 'login_required' || m === 'unauthorized') { appStarted = false; reLock('다시 열어 줘 · 로그인이 풀렸어요'); return; }
+    setConn(false, 'Firebase 연결 실패 · 잠시 뒤 다시');
+    setTurn('방을 불러오지 못했어 · 새로고침해 줘', 'red');
+    appStarted = false;
+  }
+}
+
+/* ---------- 부팅 ---------- */
+async function boot() {
+  applyTheme();
+  paintToggles();
+  renderStage();
+  $('#lockGo').addEventListener('click', tryLogin);
+  $('#lockPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryLogin(); } });
+
+  if (store.get(K.unlock, '') === '1') {
+    try {
+      await idToken(false);
+      unlockApp();
+    } catch (e) {
+      $('#lockErr').textContent = '비밀번호를 한 번 더 넣어 줘';
+    }
+  }
+  window.__voiceReady = true;
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+</script>
+</body>
+</html>
