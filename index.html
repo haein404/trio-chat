@@ -154,6 +154,10 @@
   }
   .roomtab .rt-dot.show{display:inline-block;}
   html[data-theme="night"] .roomtab .rt-dot{background:#ff8fb8;}
+  /* ---------- 🧇 건우방 바로가기 (2026-12-31) — 방 전환 탭 옆에 두는 링크(pickle://) ---------- */
+  .roomtab.roomlink{text-decoration:none; min-height:44px;}
+  .roomtab.roomlink .rt-go{flex:0 0 auto; font-size:10px; line-height:1; opacity:.7;}
+  .roomtab.roomlink:active{transform:scale(.97);}
 
   /* ---------- AI 읽음·감시 상태 줄 (머리말 아래) ---------- */
   .crew{
@@ -646,6 +650,7 @@
   <nav class="roomtabs" id="roomTabs" role="tablist" aria-label="방 전환">
     <button type="button" class="roomtab on" id="tabMain" role="tab" data-room="main" aria-selected="true"><span class="rt-label">🏢 단톡방</span><span class="rt-dot" id="dotMain" aria-hidden="true"></span></button>
     <button type="button" class="roomtab" id="tabTraining" role="tab" data-room="training" aria-selected="false"><span class="rt-label">🧪 훈련방</span><span class="rt-dot" id="dotTraining" aria-hidden="true"></span></button>
+    <a class="roomtab roomlink" id="linkGeonu" href="pickle://mini-app?id=2a20bbab-1130-4b97-b7b0-e98a712f71c3" title="건우·해인 4인 단톡방으로 바로 가기 (피클 앱에서 열려요)" aria-label="건우·해인 4인 단톡방으로 바로 가기"><span class="rt-label">🧇 건우방</span><span class="rt-go" aria-hidden="true">›</span></a>
   </nav>
 
   <div class="crew" id="crewBar" aria-label="AI 읽음 상태">
@@ -2161,6 +2166,15 @@
   const roomTabsEl = $('#roomTabs');
   if (roomTabsEl) {
     roomTabsEl.addEventListener('click', (e) => {
+      const a = e.target && e.target.closest ? e.target.closest('a.roomlink') : null;
+      if (a) {
+        // pickle:// 링크는 피클 앱 안에서만 열려요 — 앱 밖(웹판·보기 전용 링크)에서는 안내만 한다
+        if (direct || backendKnown === false) {
+          e.preventDefault();
+          toast('건우방 바로가기는 피클 앱 안에서만 열려요');
+        }
+        return;
+      }
       const b = e.target && e.target.closest ? e.target.closest('[data-room]') : null;
       if (!b) return;
       switchRoom(b.dataset.room);
